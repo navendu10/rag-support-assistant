@@ -1,7 +1,10 @@
 """RAGAS metrics on stored golden answers (Session 13 Part B). No new answers are made.
 
 Usage:
-    python scripts/ragas_eval.py --stages v0,v7,v10
+    $env:RATE_LIMIT__REQUESTS_PER_MINUTE = "2"; python scripts/ragas_eval.py --stages v0,v7,v10
+
+The RAGAS model allows 1,000 output tokens a minute; at 500 per call, 2 requests a minute
+keeps under it.
 
 For each stage, every stored golden row (results/<stage>/results.jsonl) is scored with
 faithfulness and answer relevancy (llm.ragas_model, FastEmbed embeddings) and the
@@ -18,7 +21,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from rag_assistant.config import get_settings, load_stage
+from rag_assistant.config import get_settings, load_prompts, load_stage
 from rag_assistant.embeddings import Embedder
 from rag_assistant.eval.contexts import chunk_lookup, stored_context
 from rag_assistant.eval.ragas_eval import (
@@ -29,6 +32,7 @@ from rag_assistant.eval.ragas_eval import (
     score_row,
     summarise,
 )
+from rag_assistant.eval.run_lock import single_run
 from rag_assistant.eval.runner import load_rows, output_dir
 from rag_assistant.llm import make_chat_model
 from rag_assistant.schemas import load_golden
@@ -91,6 +95,7 @@ def render(summaries: dict[str, dict], counts: dict[str, int], model: str) -> st
     return "\n".join(lines) + "\n"
 
 
+@single_run("ragas")
 def main() -> int:
     """Score each stage and write the tables."""
     args = parse_args()
@@ -98,8 +103,15 @@ def main() -> int:
     items = {i.id: i for i in load_golden(settings.paths.resolve(settings.paths.golden_file))}
     generated = settings.paths.resolve(settings.paths.generated_dir)
     scorers = make_scorers(
-        make_chat_model(settings, settings.llm.ragas_model, settings.llm.ragas_reasoning_effort),
+        make_chat_model(
+            settings,
+            settings.llm.ragas_model,
+            settings.llm.ragas_reasoning_effort,
+            settings.llm.ragas_max_completion_tokens,
+        ),
         FastEmbedEmbeddings(Embedder(settings.embedding)),
+        settings.llm.ragas_nli_batch_size,
+        load_prompts()["ragas_nli_reason_rule"],
     )
     summaries, counts = {}, {}
     for name in [s.strip() for s in args.stages.split(",") if s.strip()]:

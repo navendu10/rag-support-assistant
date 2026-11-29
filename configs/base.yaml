@@ -25,6 +25,8 @@ llm:
   # valid with thinking off). The judge and the query rewriter stay on small_model.
   ragas_model: qwen/qwen3.8-27b
   ragas_reasoning_effort: none
+  ragas_max_completion_tokens: 500   # the model allows 1,000 output tokens a minute
+  ragas_nli_batch_size: 6            # faithfulness verdicts per call (a reason each)
 
 # Client-side throttling per model. Groq free tier (checked 2026-10-20):
 # 30 requests/min, 8,000 tokens/min, 1,000 requests/day, 200K tokens/day.
@@ -46,10 +48,11 @@ paths:
   golden_file: data/golden/questions.jsonl
   users_file: data/users.json
   results_dir: results
+  lock_dir: .state/locks   # one evaluation run per script at a time (git-ignored)
 
 eval:
   recall_k: 5
-  correctness_prompt: judge_correctness   # Session 13: the calibrated judge prompt's key
+  correctness_prompt: judge_correctness_v2   # Session 13: the calibrated judge (docs/evaluation.md)
 
 # Query rewriting (Session 6). The rewriter uses llm.small_model.
 query:

@@ -349,6 +349,7 @@ def run_evaluation(
         "filters": filters,
         "generation_model": settings.llm.generation_model,
         "judge_model": settings.llm.judge_model,
+        "correctness_prompt": settings.eval.correctness_prompt,
         "reasoning_effort": settings.llm.reasoning_effort,
         "top_k": stage.top_k,
         "recall_k": settings.eval.recall_k,
@@ -539,6 +540,44 @@ def add_handoff_judgements(
             row = row.model_copy(update={"handoff": verdict})
         updated.append(row)
     meta["handoff_judged"] = date.today().isoformat()
+    summary = write_outputs(out_dir, meta, updated)
+    return RunOutput(out_dir, summary, updated)
+
+
+def stored_evidence(row: ResultRow) -> str:
+    """The tool results the judge saw for a stored agent answer (empty otherwise)."""
+    if row.agent is None:
+        return ""
+    return "\n".join(f"- {line}" for line in row.agent.tool_facts)
+
+
+def rejudge_correctness(
+    stage: StageConfig, settings: Settings, progress: Callable[[str], None] = print
+) -> RunOutput:
+    """Re-run the correctness judge on every stored answer with ``eval.correctness_prompt``.
+
+    Session 13: for the calibrated judge. Nothing is regenerated: each stored answer is
+    judged again with the same evidence (agent tool results) the live run gave the judge.
+    ``meta`` records the prompt, the date and how many verdicts changed. Calls go through
+    the LLM cache, so a run stopped by the quota replays its finished calls.
+    """
+    out_dir, items, rows, meta = _rescored_full_run(stage, settings)
+    by_id = {i.id: i for i in items}
+    judge = make_judge(settings)
+    updated, changed = [], []
+    for row in rows:
+        verdict = judge.correctness(by_id[row.id], row.answer, stored_evidence(row))
+        old = row.correctness.verdict if row.correctness else None
+        if verdict.verdict != old:
+            changed.append(row.id)
+        progress(f"{row.id} correctness: {old or '-'} -> {verdict.verdict or 'JUDGE-ERROR'}")
+        updated.append(row.model_copy(update={"correctness": verdict}))
+    previous = meta.get("correctness_prompt", "judge_correctness")
+    meta["correctness_prompt"] = settings.eval.correctness_prompt
+    meta["correctness_rejudged"] = (
+        f"{date.today().isoformat()}: {previous} -> {settings.eval.correctness_prompt}, "
+        f"{len(changed)} verdicts changed ({', '.join(changed) or 'none'})"
+    )
     summary = write_outputs(out_dir, meta, updated)
     return RunOutput(out_dir, summary, updated)
 

@@ -65,6 +65,7 @@ src/rag_assistant/
                            data/tickets/tickets.jsonl, git-ignored)
   eval/contexts.py         rebuild a stored run's context texts offline for back-filled judges
   eval/agent_eval.py       agent scenario scoring: task success, tools, data isolation, steps
+  eval/run_lock.py         one run per evaluation script at a time (OS file lock, .state/locks)
   agent/                   v8: rules (business rules, date arithmetic), orders (read-only SQLite,
                            scoped to the user), tools (knowledge, order, warranty, return and
                            draft-ticket tools; the user comes from the session), graph
@@ -126,6 +127,7 @@ python scripts/sweep_rerank.py                     # reranker input x fusion x f
 python scripts/evaluate.py --stage v0 --add-leak-judge  # LLM leak judge on stored answers
 python scripts/evaluate.py --stage v4 --add-handoff-judge   # handoff judge on answerable rows
 python scripts/evaluate.py --stage v4 --add-invented-judge  # invented-content judge, rebuilt contexts
+python scripts/evaluate.py --stage v10 --rejudge   # correctness judge again (eval.correctness_prompt), stored answers
 python scripts/calibrate_invented_judge.py [--model large]  # invented judge vs hand labels
 python scripts/ask.py --stage v6 --user cust_uk_01 "Is there a student discount?"  # handoff + ticket
 python scripts/ingest.py --stage v7 ; python scripts/ingest.py --stage v7raw   # then setup_access.py

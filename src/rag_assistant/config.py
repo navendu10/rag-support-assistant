@@ -82,6 +82,12 @@ class LLMSettings(BaseModel):
     # "none" (no thinking, clean JSON) or "default".
     ragas_model: str = Field(default="qwen/qwen3.8-27b", min_length=1)
     ragas_reasoning_effort: Literal["none", "default"] | None = "none"
+    # qwen3.8-27b allows 1,000 output tokens per minute on the free tier: 500 per call (and
+    # 2 requests a minute) stays under it.
+    ragas_max_completion_tokens: int = Field(default=500, gt=0)
+    # Faithfulness verdicts write a reason per statement (~90 tokens each): a long answer's
+    # verdicts don't fit in one 500-token reply, so they are asked this many at a time.
+    ragas_nli_batch_size: int = Field(default=6, gt=0)
 
     @property
     def generation_model(self) -> str:
@@ -125,6 +131,8 @@ class PathSettings(BaseModel):
     golden_file: Path = Path("data/golden/questions.jsonl")
     users_file: Path = Path("data/users.json")
     results_dir: Path = Path("results")
+    # Session 13: one lock file per evaluation script (eval/run_lock.py); git-ignored
+    lock_dir: Path = Path(".state/locks")
 
     def resolve(self, path: Path) -> Path:
         """Resolve a configured path against the project root."""
@@ -136,7 +144,7 @@ class EvalSettings(BaseModel):
 
     recall_k: int = Field(default=5, gt=0)
     # Session 13: the correctness judge's prompt (a key in configs/prompts.yaml)
-    correctness_prompt: str = "judge_correctness"
+    correctness_prompt: str = "judge_correctness_v2"
 
 
 class QuerySettings(BaseModel):

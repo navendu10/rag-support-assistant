@@ -24,6 +24,7 @@ from pathlib import Path
 from rag_assistant.agent.graph import AgentPipeline
 from rag_assistant.config import get_settings, load_stage
 from rag_assistant.eval.agent_eval import ScenarioResult, render_report, run_scenario
+from rag_assistant.eval.run_lock import single_run
 from rag_assistant.eval.runner import make_judge
 from rag_assistant.graph.handoff import MemoryTicketStore
 from rag_assistant.schemas import load_agent_scenarios, load_users
@@ -45,6 +46,7 @@ def order_owners(db_path: Path) -> dict[str, str]:
         return dict(db.execute("SELECT order_id, customer_id FROM orders").fetchall())
 
 
+@single_run("evaluate_agent")
 def main() -> int:
     """Run the scenarios, score them and write the report."""
     args = parse_args()

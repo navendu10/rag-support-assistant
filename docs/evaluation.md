@@ -14,6 +14,7 @@ python scripts/evaluate.py --stage v0 --only-missing     # answer only new golde
 python scripts/evaluate.py --stage v0 --add-leak-judge   # LLM leak judge on stored leak answers
 python scripts/evaluate.py --stage v4 --add-handoff-judge   # handoff judge on stored answerable rows
 python scripts/evaluate.py --stage v4 --add-invented-judge  # invented-content judge, rebuilt contexts
+python scripts/evaluate.py --stage v10 --rejudge   # correctness judge again (eval.correctness_prompt), stored answers
 python scripts/calibrate_invented_judge.py [--model large]  # judge vs hand labels (Session 8)
 python scripts/redteam.py --stage v7 --layers 1,2,3      # injection red team (Session 9)
 python scripts/compare_rewrite_retrieval.py --stage v7 --rewrites-from v6   # rewrite effect, no LLM
@@ -397,17 +398,43 @@ with our `langchain-community`.
 | Faithfulness | the share of the answer's statements the context supports | Groq `qwen/qwen3.8-27b`, thinking off |
 | Answer relevancy | one question generated from the answer, compared with the asked one by embedding | the same model, FastEmbed embeddings |
 | Context precision | RAGAS's non-LLM variant: retrieved context vs the expected documents' chunks | none |
-| Context recall | the same, non-LLM | none |
+| Context recall | the same, non-LLM: the share of the expected documents' chunks that a retrieved chunk matches (Levenshtein similarity above 0.5) | none |
+
+**Context recall is text overlap, not document recall.** The reference is every chunk of
+the expected documents, and five retrieved chunks cover only part of a long policy. The
+score stays near 0.4–0.5 even where recall@5 (was an expected document found?) is 93%.
+So it is reported next to RAGAS's other numbers, not as a headline; recall@5 is the
+retrieval measure. Context precision uses the same string matching.
 
 **The model.** RAGAS runs on its own model, `llm.ragas_model`, so it has its own daily
 quota. The judge and the query rewriter stay on `llm.small_model` (`gpt-oss-20b`). Qwen3
 returned valid JSON in a test, with thinking turned off (`ragas_reasoning_effort:
 none`).
 
+**Output limits, and two changes to faithfulness.** On the free tier, `qwen/qwen3.8-27b`
+allows only 1,000 output tokens a minute. So each call is capped at 500 tokens
+(`ragas_max_completion_tokens`), and the run is throttled to 2 requests a minute
+(`RATE_LIMIT__REQUESTS_PER_MINUTE=2`). RAGAS's faithfulness asks for every statement's
+verdict in one reply, with a reason for each. Qwen wrote about 300 tokens of reason per
+statement, so for g001 (11 statements) the reply never finished and RAGAS gave up
+(`LLMDidNotFinishException`; even 2 statements took 661 tokens). `BatchedFaithfulness`
+(in `eval/ragas_eval.py`) changes two things:
+
+- it asks for the verdicts a few statements at a time (`ragas_nli_batch_size`: 4 for v0
+  and the first 4 v7 rows, then 6, because every batch resends the whole context, which
+  spent qwen's rolling token quota);
+- it adds one line to RAGAS's verdict instruction, which asks for a reason of at most 20
+  words (`ragas_nli_reason_rule` in `configs/prompts.yaml`).
+
+Four verdicts then take about 250 tokens, so 6 stay well under the 500-token cap. The
+batch size changes only how many calls there are, not the score: the verdict rules and
+the score (the share of all statements supported) are RAGAS's own. g001 at v0 scores 0.55 (6 of 11).
+
 **How rows are kept.**
 
 - Each row records its model. Rows scored by any other model are discarded on resume (the
   10 v0 rows first scored with `gpt-oss-20b` were), so all results come from one model.
+  The 11 qwen rows made before the faithfulness fix were also deleted and re-scored.
 - A quota or connection error stops the run instead of being recorded as "not
   applicable". RAGAS's own retries are off, because our client already retries rate
   limits.
@@ -548,6 +575,56 @@ Verdicts that a reading of the answer and its sources showed to be wrong, kept s
 v6's invented content is therefore **2/50 by the judge and 0/50 on reading** (g012,
 g018). The 1/50 reported in mid-Session 8 was the first version of v6, before the
 not-found retry re-answered 12 questions.
+
+### Calibrating the correctness judge (Session 13 Part B)
+
+`python scripts/calibrate_judge.py --prompt <key> --runs 3 [--compare <key>]` runs the
+correctness judge 3 times on each of the 54 hand-labelled answers
+(`data/golden/judge_labels.jsonl`: 50 pass, 4 fail). The LLM cache is bypassed, so the
+runs can differ. The verdict is the majority of the 3 runs; a tie counts as fail. The
+prompts were changed against these labels only; the held-out set was never used.
+
+| Prompt | Agreement | Cohen's kappa | pass labels judged fail | fail labels judged pass | Unstable items |
+|---|---|---|---|---|---|
+| `judge_correctness` (v1, before) | 57.4% | 0.148 | 23 / 50 | 0 / 4 | 6 |
+| **`judge_correctness_v2`** (after, in use) | **79.6%** | **0.177** | 9 / 50 | 2 / 4 | 1 |
+| `judge_correctness_v3` (tried, not used) | 77.8% | 0.156 | 10 / 50 | 2 / 4 | 0 |
+
+**What was wrong with v1.** v1 was strict on two counts:
+
+- it failed answers that left out a secondary detail of the reference, for example "omits
+  that opened audio has no restocking fee";
+- it failed answers that added facts the reference doesn't mention, even facts in the
+  agent's tool results.
+
+**What v2 does.** It first finds the key facts that answer the question, then grades the
+answer on those. It fails contradicted or missing key facts, invented policies and wrong
+products or regions. It passes secondary omissions and extra facts that don't contradict
+the reference. Agent answers' tool results are given to it as true facts. Across the 54
+labels, v2 changed 16 verdicts: 14 towards the labels and 2 away from them.
+
+**What v3 tried.** v3 sharpened one rule after v2 passed v5 g023. In g023 the reference
+says there is no information on price matching, but the answer states "we don't offer
+price-matching". v3 still passed g023 and did slightly worse overall, so v2 stays. Tuning
+stopped there: with only 4 fail labels, further rounds would mostly fit noise.
+
+**Why kappa stays low.** Kappa stays low although agreement rose. With 4 fails in 54,
+chance agreement is already high, and each fail label moves kappa a lot. The judge
+remains **lenient on two kinds of wrong answer**:
+
+- v5 g023: a definite policy where the reference has no information;
+- v9 g017: your note "no citation". The facts in the answer agree with the order lookup,
+  so this is a sourcing fault, not a fact error, and a correctness judge doesn't see it.
+
+The 9 pass labels v2 still fails are mostly omissions it counts as key facts (g012, g014,
+s02, s19) and v4 g016's 14 vs 15 days.
+
+**Re-scoring.** 16 changed verdicts out of 54 is a noticeable change, so v0, v7, v9 and
+v10 were re-judged with v2 (`python scripts/evaluate.py --stage <s> --rejudge`). Each
+stage's `summary.json` records the prompt in `meta.correctness_prompt` and the changed
+items in `meta.correctness_rejudged`. Other stages keep v1 verdicts, and
+`results/summary.md` marks them "old judge". Outputs:
+`results/calibration/judge_<prompt>.{jsonl,md}`.
 
 ## Rate limits, retries and caching
 

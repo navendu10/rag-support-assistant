@@ -87,3 +87,29 @@ def test_a_quota_error_stops_the_run_instead_of_recording_a_gap() -> None:
     scorers = make_scorers(SpentQuota(responses=["x"]), DeterministicFakeEmbedding(size=16))
     with pytest.raises(RateLimitExhaustedError):
         score_row(scorers, "g011", "ranking", "q?", STATEMENT, [CONTEXT], [CONTEXT])
+
+
+def test_faithfulness_verdicts_are_asked_in_batches() -> None:
+    """3 statements, batches of 2: two verdict calls, and the score is still the share of
+    all statements supported (2 of 3). The reason rule is added to the instruction."""
+    statements = ["A.", "B.", "C."]
+
+    def verdicts(*pairs: tuple[str, int]) -> str:
+        return json.dumps(
+            {"statements": [{"statement": s, "reason": "r", "verdict": v} for s, v in pairs]}
+        )
+
+    model = FakeListChatModel(
+        responses=[
+            json.dumps({"statements": statements}),
+            verdicts(("A.", 1), ("B.", 0)),
+            verdicts(("C.", 1)),
+            json.dumps({"question": "q?", "noncommittal": 0}),
+        ]
+    )
+    scorers = make_scorers(
+        model, DeterministicFakeEmbedding(size=16), nli_batch_size=2, reason_rule="Be brief."
+    )
+    assert scorers.faithfulness.nli_statements_prompt.instruction.endswith(" Be brief.")
+    row = score_row(scorers, "g001", "chunking", "q?", "A. B. C.", [CONTEXT], [CONTEXT])
+    assert row.faithfulness == pytest.approx(0.6667, abs=1e-3)

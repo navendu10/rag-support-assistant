@@ -30,12 +30,14 @@ from typing import get_args
 
 from rag_assistant.config import get_settings, load_stage
 from rag_assistant.eval.metrics import format_metric
+from rag_assistant.eval.run_lock import single_run
 from rag_assistant.eval.runner import (
     add_handoff_judgements,
     add_invented_judgements,
     add_leak_judgements,
     evaluate_ids,
     evaluate_missing,
+    rejudge_correctness,
     rescore,
     run_evaluation,
 )
@@ -77,6 +79,11 @@ def parse_args() -> argparse.Namespace:
         help="run the handoff judge on stored answers that have no verdict (false handoffs)",
     )
     mode.add_argument(
+        "--rejudge",
+        action="store_true",
+        help="re-run the correctness judge (eval.correctness_prompt) on the stored full run",
+    )
+    mode.add_argument(
         "--add-invented-judge",
         action="store_true",
         help="run the invented-content judge on stored answers and rebuilt contexts",
@@ -88,6 +95,7 @@ def parse_args() -> argparse.Namespace:
         args.add_leak_judge,
         args.add_handoff_judge,
         args.add_invented_judge,
+        args.rejudge,
         args.only_ids,
     )
     if any(stored_modes) and (args.tag or args.limit):
@@ -97,6 +105,7 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+@single_run("evaluate")
 def main() -> int:
     """Run the evaluation and print the headline numbers."""
     args = parse_args()
@@ -118,6 +127,8 @@ def main() -> int:
         out = add_handoff_judgements(stage, settings)
     elif args.add_invented_judge:
         out = add_invented_judgements(stage, settings)
+    elif args.rejudge:
+        out = rejudge_correctness(stage, settings)
     else:
         out = run_evaluation(stage, settings, args.tag, args.limit, heldout=args.heldout)
     s = out.summary

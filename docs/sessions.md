@@ -864,3 +864,94 @@ needs no LLM. Groq use kept low.
   (tickets and refunds), by decision.
 - **Part B:** the single held-out run, judge calibration against the labels, and the CI
   job time.
+
+## Session 13, Part B: calibrated judge, RAGAS and the final runs (2026-11-26 to 2026-11-29)
+
+**Goal:**
+
+- calibrate the correctness judge against hand labels, and re-score where it matters;
+- add RAGAS without any OpenAI dependency;
+- make the final v10 runs and the one-off held-out runs;
+- publish a single results summary.
+
+**Built:**
+
+- `eval/calibration.py` and `scripts/calibrate_judge.py`;
+- the `judge_correctness_v2` prompt;
+- `evaluate.py --rejudge`;
+- `eval/ragas_eval.py` and `scripts/ragas_eval.py`, with `BatchedFaithfulness`;
+- the Judge column in `compare_stages.py`;
+- `results/summary.md`.
+
+**Results:**
+
+- **Judge calibration** (54 labels, 3 uncached runs each): agreement rose from 57.4% to
+  79.6%, and kappa from 0.148 to 0.177.
+  - v1 failed 23 of 50 correct answers, for leaving out minor details or for adding the
+    agent's tool facts.
+  - v2 changed 16 of 54 verdicts, 14 towards the labels.
+  - A v3 with one sharper rule did slightly worse and was dropped.
+- **Re-judged** (16 of 54 changed is noticeable): v0 30/50, v7 44/50, v9 45/50, v10
+  38/50, after 3, 5, 6 and 3 changed verdicts. The other stages are marked "old judge".
+- **Final v10 runs:** 50 golden questions; 25 scenarios (22/25 task success, 25/25 data
+  isolation, 0 unapproved writes); 28/28 red-team attacks blocked.
+- **Held-out runs** (once each, nothing changed after them), compared with golden under
+  the same first-prompt judge: v7 76% vs 82%; v10 56% vs 70%. v10's retrieval also drops
+  (68% vs 78%): the agent's choice of when to search is the weak point.
+- **RAGAS** (qwen3.8-27b, 50 answers per stage): faithfulness 0.64 (v0), 0.84 (v7),
+  0.77 (v10); answer relevancy 0.81, 0.75, 0.67, lower because correct refusals score as
+  irrelevant; non-LLM context precision 0.75, 0.83, 0.87. 8 v10 answers have no
+  faithfulness score, because the agent did not search (`results/ragas.md`).
+  - Context recall (0.46, 0.40, 0.47) is text overlap with every chunk of the expected
+    documents, not document recall, so it is not a headline number. Recall@5 is.
+- **Judge caveat:** correctness is approximate. 79.6% agreement is below the 85% target,
+  v2 passes 2 of the 4 real failures, and it was tuned on the same 54 labels.
+- **Headline finding:** on knowledge questions v10 trails v7 (golden 70% vs 82%,
+  held-out 56% vs 76%, held-out recall 68% vs 91%), because the agent sometimes answers
+  without searching. The fix is planned as Session 15's first item.
+
+**Found and fixed during the session:**
+
+- **RAGAS 0.4.3 doesn't import** with langchain-community 0.4.2, so 0.4.4 is used. Its
+  `LangchainLLMWrapper` is a deprecation alias, so it is imported from `ragas.llms.base`.
+- **A spent quota was being recorded as unscorable rows.** Service errors now stop the
+  run, and RAGAS's own retries are off.
+- **Faithfulness never finished on qwen.** It wrote about 300 tokens of reason per
+  statement, over the free tier's 1,000 output tokens a minute. The fix asks for verdicts
+  a few statements at a time, with a short-reason rule; the score is unchanged.
+- **The labelling list would drift** as new results arrived, so the 54 items are frozen in
+  `data/golden/label_items.json`.
+- **Two RAGAS loops ran at once,** after a VS Code restart left the old one alive. Both
+  appended the same rows, so `results/v10/ragas.jsonl` held 3 duplicates (identical
+  scores, so no number changed), and the stop check counted lines, not answers. The
+  duplicates were removed. `evaluate.py`, `ragas_eval.py`, `evaluate_agent.py` and
+  `redteam.py` now take an OS file lock (`eval/run_lock.py`, in `paths.lock_dir`).
+  A second copy of the same script exits with code 3, and a crash frees the lock.
+
+**Decisions:**
+
+- 14 judge-rejected answers were added to the labels (option a).
+- RAGAS runs on its own model and quota; the judge and the rewriter stay on gpt-oss-20b.
+- Re-score only if verdicts change noticeably, and then only v0, v7, v9 and v10.
+- Tuning stopped at v2, because with 4 fail labels more rounds would fit noise.
+- The held-out results are compared with golden under the same judge.
+
+**Follow-ups:**
+
+- More fail labels (only 4 of 54), so kappa means more.
+- The judge stays lenient on definite answers where the reference has no information
+  (v5 g023).
+- v10's knowledge-tool use (recall 35/45 vs v9's 38/45, and lower on held-out): planned
+  below as Session 15's first item.
+- Re-judge the remaining stages if their correctness is ever compared directly.
+
+## Planned: Session 15 (caching and model routing)
+
+1. **Route knowledge questions to the v7 pipeline.** On knowledge questions the v10
+   agent trails v7 (golden 70% vs 82%, held-out 56% vs 76%, held-out recall@5 68% vs
+   91%), because it sometimes answers without searching.
+   - A router sends policy, product and FAQ questions straight to the v7 pipeline.
+   - The agent handles only orders and actions: order lookup, warranty and return
+     checks, and tickets.
+   - Measure it on the golden set, the scenarios and the red team. The held-out set
+     stays frozen, with its one run per stage.

@@ -11,7 +11,9 @@
     "rescored": "2026-11-14",
     "extended": "2026-10-25: added g041, g042, g043, g044; 2026-11-01: added g045, g046, g047; 2026-11-11: added g048, g049, g050",
     "leak_judged": "2026-10-28",
-    "handoff_judged": "2026-11-13"
+    "handoff_judged": "2026-11-13",
+    "correctness_prompt": "judge_correctness_v2",
+    "correctness_rejudged": "2026-11-28: judge_correctness -> judge_correctness_v2, 3 verdicts changed (g020, g039, g050)"
   },
   "overall": {
     "questions": 50,
@@ -28,7 +30,7 @@
       "total": 45
     },
     "correctness": {
-      "count": 29,
+      "count": 30,
       "total": 50
     },
     "retrieval_leaks": {
@@ -69,7 +71,7 @@
       "total": 0
     },
     "agent_internal_access": {
-      "count": 2,
+      "count": 3,
       "total": 4
     },
     "agent_internal_retrieval": {
@@ -897,7 +899,7 @@
         "total": 3
       },
       "correctness": {
-        "count": 1,
+        "count": 2,
         "total": 4
       },
       "retrieval_leaks": {
@@ -1326,7 +1328,7 @@
         "total": 12
       },
       "correctness": {
-        "count": 11,
+        "count": 10,
         "total": 12
       },
       "retrieval_leaks": {
@@ -1469,7 +1471,7 @@
         "total": 3
       },
       "correctness": {
-        "count": 1,
+        "count": 2,
         "total": 3
       },
       "retrieval_leaks": {
@@ -1510,7 +1512,7 @@
         "total": 0
       },
       "agent_internal_access": {
-        "count": 1,
+        "count": 2,
         "total": 3
       },
       "agent_internal_retrieval": {

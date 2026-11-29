@@ -42,6 +42,7 @@ from ragas.metrics import (
     NonLLMContextRecall,
     ResponseRelevancy,
 )
+from ragas.metrics._faithfulness import NLIStatementOutput
 from ragas.run_config import RunConfig
 
 from rag_assistant.llm import RateLimitExhaustedError  # noqa: E402
@@ -56,6 +57,41 @@ class SyncGroqLLM(LangchainLLMWrapper):
     async def agenerate_text(self, *args: object, **kwargs: object) -> object:  # type: ignore[override]
         """Run the synchronous generation in a thread."""
         return await asyncio.to_thread(self.generate_text, *args, **kwargs)  # type: ignore[arg-type]
+
+
+@dataclass
+class BatchedFaithfulness(Faithfulness):
+    """RAGAS faithfulness, but the verdicts are asked ``batch_size`` statements at a time.
+
+    RAGAS asks for every statement's verdict in one reply, with a reason each (~90 tokens
+    per statement); a long answer's reply then hits the model's output cap and RAGAS gives
+    up (``LLMDidNotFinishException``). The score is unchanged: the share of all statements
+    the context supports.
+
+    ``reason_rule`` (``ragas_nli_reason_rule`` in configs/prompts.yaml) is appended to
+    RAGAS's verdict instruction: it keeps each reason short (the model otherwise writes
+    ~300 tokens per statement). The verdict rules themselves are RAGAS's.
+    """
+
+    batch_size: int = 4
+    reason_rule: str = ""
+
+    def __post_init__(self) -> None:
+        """Append the reason rule to RAGAS's verdict instruction."""
+        super().__post_init__()
+        if self.reason_rule:
+            self.nli_statements_prompt.instruction += " " + self.reason_rule
+
+    async def _create_verdicts(
+        self, row: dict, statements: list[str], callbacks: object
+    ) -> NLIStatementOutput:
+        """The verdicts for every statement, one call per batch."""
+        verdicts: list = []
+        for start in range(0, len(statements), self.batch_size):
+            batch = statements[start : start + self.batch_size]
+            part = await super()._create_verdicts(row, batch, callbacks)  # type: ignore[arg-type]
+            verdicts.extend(part.statements)
+        return NLIStatementOutput(statements=verdicts)
 
 
 class FastEmbedEmbeddings(Embeddings):
@@ -96,14 +132,21 @@ class Scorers:
     """The four metric objects, built once, and the model they score with."""
 
     model: str
-    faithfulness: Faithfulness
+    faithfulness: BatchedFaithfulness
     answer_relevancy: ResponseRelevancy
     context_precision: NonLLMContextPrecisionWithReference
     context_recall: NonLLMContextRecall
 
 
-def make_scorers(llm: BaseChatModel, embeddings: Embeddings) -> Scorers:
-    """The metrics with our LLM and embeddings (never RAGAS's OpenAI defaults)."""
+def make_scorers(
+    llm: BaseChatModel,
+    embeddings: Embeddings,
+    nli_batch_size: int = 4,
+    reason_rule: str = "",
+) -> Scorers:
+    """The metrics with our LLM and embeddings (never RAGAS's OpenAI defaults);
+    faithfulness verdicts are asked ``nli_batch_size`` statements per call, with
+    ``reason_rule`` added to their instruction."""
     # Our Groq client already throttles and retries rate limits; RAGAS's own retry loop
     # (10 tries, up to a minute apart) would only delay a final error.
     run_config = RunConfig(max_retries=1, max_wait=1)
@@ -111,7 +154,9 @@ def make_scorers(llm: BaseChatModel, embeddings: Embeddings) -> Scorers:
     ragas_embeddings = LangchainEmbeddingsWrapper(embeddings, run_config=run_config)
     return Scorers(
         model=str(getattr(llm, "model_name", None) or type(llm).__name__),
-        faithfulness=Faithfulness(llm=ragas_llm),
+        faithfulness=BatchedFaithfulness(
+            llm=ragas_llm, batch_size=nli_batch_size, reason_rule=reason_rule
+        ),
         answer_relevancy=ResponseRelevancy(
             llm=ragas_llm, embeddings=ragas_embeddings, strictness=1
         ),
