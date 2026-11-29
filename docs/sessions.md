@@ -912,7 +912,8 @@ needs no LLM. Groq use kept low.
 
 **Found and fixed during the session:**
 
-- **RAGAS 0.4.3 doesn't import** with langchain-community 0.4.2, so 0.4.4 is used. Its
+- **RAGAS 0.4.3 doesn't import** with langchain-community 0.4.2, so RAGAS is pinned at
+  0.4.4, and every RAGAS score was made with it. Its
   `LangchainLLMWrapper` is a deprecation alias, so it is imported from `ragas.llms.base`.
 - **A spent quota was being recorded as unscorable rows.** Service errors now stop the
   run, and RAGAS's own retries are off.

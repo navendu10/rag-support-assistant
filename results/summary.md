@@ -123,7 +123,8 @@ the same prompt (the stored verdicts before re-judging), comparing like with lik
 
 ## 5. RAGAS (stored golden answers)
 
-RAGAS 0.4.4 on Groq `qwen/qwen3.8-27b` (thinking off):
+RAGAS 0.4.4 (pinned; every score here was made with it) on Groq `qwen/qwen3.8-27b`
+(thinking off):
 
 - **Faithfulness** asks for verdicts 4 to 6 statements at a time, with short reasons.
 - **Answer relevancy** generates one question per answer.

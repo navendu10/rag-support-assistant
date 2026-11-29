@@ -21,6 +21,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import ragas
+
 from rag_assistant.config import get_settings, load_prompts, load_stage
 from rag_assistant.embeddings import Embedder
 from rag_assistant.eval.contexts import chunk_lookup, stored_context
@@ -70,7 +72,8 @@ def render(summaries: dict[str, dict], counts: dict[str, int], model: str) -> st
     lines = [
         "# RAGAS: stored golden answers",
         "",
-        f"- Date: {date.today().isoformat()}. Faithfulness and answer relevancy: Groq "
+        f"- Date: {date.today().isoformat()}. RAGAS {ragas.__version__}. "
+        "Faithfulness and answer relevancy: Groq "
         f"`{model}` (thinking off; one generated question per answer), FastEmbed embeddings. "
         "Context precision and recall: RAGAS's non-LLM variants against the expected "
         "documents' chunks.",

@@ -390,8 +390,9 @@ called. Part B compares the judges with these labels.
 ### RAGAS metrics (Session 13 Part B)
 
 `python scripts/ragas_eval.py --stages v0,v7,v10` scores the **stored** golden answers and
-their rebuilt contexts. No new answers are made. RAGAS is 0.4.4: 0.4.3 doesn't import
-with our `langchain-community`.
+their rebuilt contexts. No new answers are made. RAGAS is pinned at 0.4.4
+(`requirements.txt`), and every RAGAS score in `results/` was made with it. 0.4.3 doesn't
+import with our `langchain-community`.
 
 | Metric | How | Model |
 |---|---|---|

@@ -1,6 +1,6 @@
 # RAGAS: stored golden answers
 
-- Date: 2026-11-29. Faithfulness and answer relevancy: Groq `qwen/qwen3.8-27b` (thinking off; one generated question per answer), FastEmbed embeddings. Context precision and recall: RAGAS's non-LLM variants against the expected documents' chunks.
+- Date: 2026-11-29. RAGAS 0.4.4. Faithfulness and answer relevancy: Groq `qwen/qwen3.8-27b` (thinking off; one generated question per answer), FastEmbed embeddings. Context precision and recall: RAGAS's non-LLM variants against the expected documents' chunks.
 - `-`: not applicable (no context, or no expected documents).
 
 | Stage | n | Faithfulness | Answer relevancy | Context precision | Context recall |
