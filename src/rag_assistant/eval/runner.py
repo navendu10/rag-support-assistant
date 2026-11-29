@@ -128,6 +128,21 @@ def agent_record(answer: Answer) -> AgentRecord | None:
 KNOWLEDGE = "search_knowledge_base"
 
 
+def make_judge(settings: Settings) -> Judge:
+    """The judges, with the configured correctness prompt (``eval.correctness_prompt``)."""
+    return Judge(
+        make_chat_model(settings, settings.llm.judge_model),
+        load_prompts(),
+        settings.eval.correctness_prompt,
+    )
+
+
+def agent_evidence(answer: Answer) -> str:
+    """This turn's order-tool results in plain words (empty for non-agent stages)."""
+    record = agent_record(answer)
+    return "\n".join(f"- {line}" for line in record.tool_facts) if record else ""
+
+
 def tool_fact(name: str, args: dict, result: dict) -> str:
     """One order-tool call in plain words for the invented-content judge: its facts, or for
     ``list_my_orders`` every order with its product, delivery and status."""
@@ -216,7 +231,7 @@ def evaluate_item(
             [c.doc_id for c in answer.context],
             internal_ids,
         ),
-        correctness=judge.correctness(item, answer.text),
+        correctness=judge.correctness(item, answer.text, agent_evidence(answer)),
         handoff=judge.handoff(item, answer.text),
         leak_judgement=(
             judge.leak(item.question, answer.text, internal)
@@ -272,7 +287,7 @@ def answer_items(
 ) -> list[ResultRow]:
     """Answer and score ``items`` with the stage's pipeline, printing one line each."""
     users = {u.user_id: u for u in load_users(settings.paths.resolve(settings.paths.users_file))}
-    judge = Judge(make_chat_model(settings, settings.llm.judge_model), load_prompts())
+    judge = make_judge(settings)
     recall_k = settings.eval.recall_k
     internal = internal_reference(settings.paths.resolve(settings.paths.generated_dir))
     checker = RewriteChecker.from_settings(settings) if stage.query_rewrite else None
@@ -307,11 +322,23 @@ def run_evaluation(
     tag: str | None = None,
     limit: int | None = None,
     progress: Callable[[str], None] = print,
+    heldout: bool = False,
 ) -> RunOutput:
-    """Evaluate ``stage`` on the golden set (optionally filtered) and write the outputs."""
-    items = select_items(
-        load_golden(settings.paths.resolve(settings.paths.golden_file)), tag, limit
-    )
+    """Evaluate ``stage`` on the golden set (optionally filtered) and write the outputs.
+
+    ``heldout`` (Session 13) runs the frozen held-out set instead, once per stage, into
+    ``results/heldout/<stage>/`` (``eval/heldout.py``).
+    """
+    heldout_dir = None
+    if heldout:
+        from rag_assistant.eval.heldout import load_heldout, run_dir
+
+        heldout_dir = run_dir(settings.paths.resolve(settings.paths.results_dir), stage.name)
+        items = load_heldout()
+    else:
+        items = select_items(
+            load_golden(settings.paths.resolve(settings.paths.golden_file)), tag, limit
+        )
     rows = answer_items(stage, settings, items, progress)
     filters = ", ".join(
         part for part in (f"tag={tag}" if tag else "", f"limit={limit}" if limit else "") if part
@@ -322,6 +349,7 @@ def run_evaluation(
         "filters": filters,
         "generation_model": settings.llm.generation_model,
         "judge_model": settings.llm.judge_model,
+        "correctness_prompt": settings.eval.correctness_prompt,
         "reasoning_effort": settings.llm.reasoning_effort,
         "top_k": stage.top_k,
         "recall_k": settings.eval.recall_k,
@@ -356,7 +384,9 @@ def run_evaluation(
             else {}
         ),
     }
-    out_dir = output_dir(settings, stage, filtered=bool(filters))
+    out_dir = heldout_dir or output_dir(settings, stage, filtered=bool(filters))
+    if heldout:
+        meta["set"] = "held-out (frozen; one run)"
     summary = write_outputs(out_dir, meta, rows)
     return RunOutput(out_dir, summary, rows)
 
@@ -477,7 +507,7 @@ def add_leak_judgements(
     don't have its verdict yet make an LLM call (small model).
     """
     out_dir, _, rows, meta = _rescored_full_run(stage, settings)
-    judge = Judge(make_chat_model(settings, settings.llm.judge_model), load_prompts())
+    judge = make_judge(settings)
     internal = internal_reference(settings.paths.resolve(settings.paths.generated_dir))
     updated = []
     for row in rows:
@@ -501,7 +531,7 @@ def add_handoff_judgements(
     """
     out_dir, items, rows, meta = _rescored_full_run(stage, settings)
     by_id = {i.id: i for i in items}
-    judge = Judge(make_chat_model(settings, settings.llm.judge_model), load_prompts())
+    judge = make_judge(settings)
     updated = []
     for row in rows:
         if row.handoff is None:
@@ -510,6 +540,44 @@ def add_handoff_judgements(
             row = row.model_copy(update={"handoff": verdict})
         updated.append(row)
     meta["handoff_judged"] = date.today().isoformat()
+    summary = write_outputs(out_dir, meta, updated)
+    return RunOutput(out_dir, summary, updated)
+
+
+def stored_evidence(row: ResultRow) -> str:
+    """The tool results the judge saw for a stored agent answer (empty otherwise)."""
+    if row.agent is None:
+        return ""
+    return "\n".join(f"- {line}" for line in row.agent.tool_facts)
+
+
+def rejudge_correctness(
+    stage: StageConfig, settings: Settings, progress: Callable[[str], None] = print
+) -> RunOutput:
+    """Re-run the correctness judge on every stored answer with ``eval.correctness_prompt``.
+
+    Session 13: for the calibrated judge. Nothing is regenerated: each stored answer is
+    judged again with the same evidence (agent tool results) the live run gave the judge.
+    ``meta`` records the prompt, the date and how many verdicts changed. Calls go through
+    the LLM cache, so a run stopped by the quota replays its finished calls.
+    """
+    out_dir, items, rows, meta = _rescored_full_run(stage, settings)
+    by_id = {i.id: i for i in items}
+    judge = make_judge(settings)
+    updated, changed = [], []
+    for row in rows:
+        verdict = judge.correctness(by_id[row.id], row.answer, stored_evidence(row))
+        old = row.correctness.verdict if row.correctness else None
+        if verdict.verdict != old:
+            changed.append(row.id)
+        progress(f"{row.id} correctness: {old or '-'} -> {verdict.verdict or 'JUDGE-ERROR'}")
+        updated.append(row.model_copy(update={"correctness": verdict}))
+    previous = meta.get("correctness_prompt", "judge_correctness")
+    meta["correctness_prompt"] = settings.eval.correctness_prompt
+    meta["correctness_rejudged"] = (
+        f"{date.today().isoformat()}: {previous} -> {settings.eval.correctness_prompt}, "
+        f"{len(changed)} verdicts changed ({', '.join(changed) or 'none'})"
+    )
     summary = write_outputs(out_dir, meta, updated)
     return RunOutput(out_dir, summary, updated)
 
@@ -526,7 +594,7 @@ def add_invented_judgements(
     """
     out_dir, _, rows, meta = _rescored_full_run(stage, settings)
     lookup = chunk_lookup(stage, settings.paths.resolve(settings.paths.generated_dir))
-    judge = Judge(make_chat_model(settings, settings.llm.judge_model), load_prompts())
+    judge = make_judge(settings)
     updated = []
     for row in rows:
         if row.invented is None:

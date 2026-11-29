@@ -77,6 +77,17 @@ class LLMSettings(BaseModel):
     timeout_seconds: float = Field(default=30, gt=0)
     reasoning_effort: Literal["low", "medium", "high"] | None = "low"
     max_completion_tokens: int = Field(default=2048, gt=0)
+    # Session 13: RAGAS scoring alone runs on its own small model, with its own daily
+    # quota; the judge and the query rewriter stay on small_model. Qwen3 models take
+    # "none" (no thinking, clean JSON) or "default".
+    ragas_model: str = Field(default="qwen/qwen3.8-27b", min_length=1)
+    ragas_reasoning_effort: Literal["none", "default"] | None = "none"
+    # qwen3.8-27b allows 1,000 output tokens per minute on the free tier: 500 per call (and
+    # 2 requests a minute) stays under it.
+    ragas_max_completion_tokens: int = Field(default=500, gt=0)
+    # Faithfulness verdicts write a reason per statement (~90 tokens each): a long answer's
+    # verdicts don't fit in one 500-token reply, so they are asked this many at a time.
+    ragas_nli_batch_size: int = Field(default=6, gt=0)
 
     @property
     def generation_model(self) -> str:
@@ -120,6 +131,8 @@ class PathSettings(BaseModel):
     golden_file: Path = Path("data/golden/questions.jsonl")
     users_file: Path = Path("data/users.json")
     results_dir: Path = Path("results")
+    # Session 13: one lock file per evaluation script (eval/run_lock.py); git-ignored
+    lock_dir: Path = Path(".state/locks")
 
     def resolve(self, path: Path) -> Path:
         """Resolve a configured path against the project root."""
@@ -130,6 +143,8 @@ class EvalSettings(BaseModel):
     """Evaluation harness settings."""
 
     recall_k: int = Field(default=5, gt=0)
+    # Session 13: the correctness judge's prompt (a key in configs/prompts.yaml)
+    correctness_prompt: str = "judge_correctness_v2"
 
 
 class QuerySettings(BaseModel):
@@ -159,6 +174,7 @@ class InjectionSettings(BaseModel):
     claim_phrases: list[str] = Field(min_length=1)
     attribution_terms: list[str] = Field(min_length=1)
     voltcart_policy_terms: list[str] = Field(min_length=1)
+    promise_terms: list[str] = Field(default_factory=list)  # Session 13: promises without a figure
     max_generations: int = Field(default=3, ge=1, description="answer generations per question")
 
 

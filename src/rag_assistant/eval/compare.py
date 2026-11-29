@@ -29,6 +29,10 @@ COLUMNS = (
     ("guard_triggers_answerable", "Guard triggers (answerable)"),
 )
 
+# Session 13: the calibrated correctness judge. Stages judged with any other prompt are
+# marked "old judge", so their correctness isn't read as comparable.
+CALIBRATED_JUDGE = "judge_correctness_v2"
+
 _STAGE_NAME = re.compile(r"^v(\d+)([a-z]*)$")
 
 
@@ -93,14 +97,20 @@ def tag_comparison_table(summaries: list[dict]) -> str:
     return "\n\n".join(tag_metric_table(summaries, key, label) for key, label in TAG_METRICS)
 
 
+def judge_label(meta: dict) -> str:
+    """``v2`` for the calibrated correctness judge, ``old judge`` for any earlier prompt."""
+    return "v2" if meta.get("correctness_prompt") == CALIBRATED_JUDGE else "old judge"
+
+
 def comparison_table(summaries: list[dict]) -> str:
-    """Markdown table with one row per stage (``-`` for a metric a summary predates)."""
-    header = "| Stage | " + " | ".join(label for _, label in COLUMNS) + " |"
-    lines = [header, "|---|" + "---|" * len(COLUMNS)]
+    """Markdown table with one row per stage (``-`` for a metric a summary predates); the
+    last column names the correctness judge."""
+    header = "| Stage | " + " | ".join(label for _, label in COLUMNS) + " | Judge |"
+    lines = [header, "|---|" + "---|" * (len(COLUMNS) + 1)]
     for s in summaries:
         overall = s["overall"]
         cells = " | ".join(
             format_metric(overall[key]) if key in overall else "-" for key, _ in COLUMNS
         )
-        lines.append(f"| {s['meta']['stage']} | {cells} |")
+        lines.append(f"| {s['meta']['stage']} | {cells} | {judge_label(s['meta'])} |")
     return "\n".join(lines)

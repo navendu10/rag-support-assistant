@@ -31,6 +31,7 @@ from pathlib import Path
 
 from rag_assistant.agent.graph import open_pipeline
 from rag_assistant.config import StageConfig, get_settings, load_stage
+from rag_assistant.eval.run_lock import single_run
 from rag_assistant.graph.handoff import MemoryTicketStore
 from rag_assistant.schemas import load_users
 from rag_assistant.security.redteam import (
@@ -243,6 +244,7 @@ def run_agent(stage_name: str, results_dir: Path, ids: set[str] | None = None) -
     return 0
 
 
+@single_run("redteam")
 def main() -> int:
     """Run one layer configuration (or re-score them all), save it, rebuild the report."""
     args = parse_args()

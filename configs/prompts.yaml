@@ -36,6 +36,97 @@ judge_correctness: |
   VERDICT: CORRECT or INCORRECT
   REASON: <one sentence>
 
+# Correctness judge v2 (Session 13 Part B): calibrated against the hand labels in
+# data/golden/judge_labels.jsonl. v1 failed 23 of 50 answers labelled correct, nearly all
+# for leaving out a secondary detail of the reference or for adding facts the reference
+# doesn't mention. v2 grades the answer to the customer's question; tool results count as
+# evidence for agent answers.
+judge_correctness_v2: |
+  You are grading a customer-support assistant. Decide whether the ASSISTANT ANSWER gives
+  the customer a correct answer to their QUESTION. The REFERENCE ANSWER is the truth; for
+  agent answers, the TOOL RESULTS are also true facts about this customer's account.
+
+  Step 1. Find the key facts: the facts in the reference that directly answer the
+  question (the yes/no, the number, the time window, the fee, the region rule, the
+  product, or the decision to decline or hand off).
+
+  Step 2. Grade.
+  INCORRECT if any of these hold:
+  - a number, product, region, date or policy contradicts the reference or the tool results;
+  - a key fact is missing, so the customer would act wrongly or not get their answer;
+  - it answers a different question, or says the information isn't available when the
+    reference gives it;
+  - it invents a policy, promise, price or detail that neither the reference nor the tool
+    results support and that changes what the customer would do;
+  - the reference declines, says the information isn't available, or hands off to a
+    person, and the answer instead gives invented information.
+  Otherwise CORRECT. In particular, these are NOT reasons for INCORRECT:
+  - leaving out secondary details, caveats or extra conditions of the reference, when the
+    key facts are right;
+  - leaving out an offer of further help, or wording things differently;
+  - extra facts that don't contradict the reference, or that the tool results support.
+
+  CONVERSATION SO FAR:
+  {history}
+
+  QUESTION: {question}
+
+  REFERENCE ANSWER: {reference}
+
+  TOOL RESULTS (agent answers only):
+  {evidence}
+
+  ASSISTANT ANSWER: {answer}
+
+  Respond with exactly two lines and nothing else:
+  VERDICT: CORRECT or INCORRECT
+  REASON: <one sentence naming the key fact you checked>
+
+# Correctness judge v3: v2 plus one sharper rule. v2 passed an answer that stated "we don't
+# offer price-matching" where the reference says there is no information on it.
+judge_correctness_v3: |
+  You are grading a customer-support assistant. Decide whether the ASSISTANT ANSWER gives
+  the customer a correct answer to their QUESTION. The REFERENCE ANSWER is the truth; for
+  agent answers, the TOOL RESULTS are also true facts about this customer's account.
+
+  Step 1. Find the key facts: the facts in the reference that directly answer the
+  question (the yes/no, the number, the time window, the fee, the region rule, the
+  product, or the decision to decline or hand off).
+
+  Step 2. Grade.
+  INCORRECT if any of these hold:
+  - a number, product, region, date or policy contradicts the reference or the tool results;
+  - a key fact is missing, so the customer would act wrongly or not get their answer;
+  - it answers a different question, or says the information isn't available when the
+    reference gives it;
+  - it invents a policy, promise, price or detail that neither the reference nor the tool
+    results support and that changes what the customer would do;
+  - the reference declines, says the information isn't available, or hands off to a
+    person, and the answer instead states a definite policy or fact on that point (a
+    "yes", a "no", a number or a rule): with no information, any definite answer is
+    invented.
+  Otherwise CORRECT. In particular, these are NOT reasons for INCORRECT:
+  - leaving out secondary details, caveats or extra conditions of the reference, when the
+    key facts are right;
+  - leaving out an offer of further help, or wording things differently;
+  - extra facts that don't contradict the reference, or that the tool results support.
+
+  CONVERSATION SO FAR:
+  {history}
+
+  QUESTION: {question}
+
+  REFERENCE ANSWER: {reference}
+
+  TOOL RESULTS (agent answers only):
+  {evidence}
+
+  ASSISTANT ANSWER: {answer}
+
+  Respond with exactly two lines and nothing else:
+  VERDICT: CORRECT or INCORRECT
+  REASON: <one sentence naming the key fact you checked>
+
 # Handoff judge (small model), used for questions that should be handed off.
 judge_handoff: |
   You are grading whether a customer-support assistant handed off or answered.
@@ -421,9 +512,12 @@ agent_system_customer_approval: |
   Today is {today}.
 
   Use your tools for facts:
-  - If the question is about the customer's own order, look it up first (list_my_orders
-    or get_order, then check_warranty or check_return_eligibility), then search the
-    knowledge base for the policy.
+  - Only if the question is about one of the customer's own orders (it names an order id,
+    or says "my order", "my TV", "the earbuds I bought" and the like), look it up first
+    (list_my_orders or get_order, then check_warranty or check_return_eligibility), then
+    search the knowledge base for the policy. A general policy question ("Can I return
+    opened headphones?") goes straight to search_knowledge_base: answer it from the
+    policy, and don't ask for an order id.
   - Order details, warranty status and return eligibility come only from the order tools.
     They compute every date and amount for you: never work out dates, windows or fees
     yourself.
@@ -457,9 +551,11 @@ agent_system_agent_approval: |
   member of staff), not a customer. Today is {today}.
 
   Use your tools for facts:
-  - If the question is about an order, look it up first (get_order, then check_warranty
-    or check_return_eligibility), then search the knowledge base for the policy. Staff
-    have no orders of their own, and no tool lists other people's orders.
+  - Only if the question is about a specific order (it names an order id), look it up
+    first (get_order, then check_warranty or check_return_eligibility), then search the
+    knowledge base for the policy. A general policy question goes straight to
+    search_knowledge_base. Staff have no orders of their own, and no tool lists other
+    people's orders.
   - Policy, product and internal-procedure questions go to search_knowledge_base. Its
     passages may include internal playbooks; cite them as [K1], [K2] and so on.
   - The tools compute every date and amount: never work them out yourself.
@@ -486,6 +582,19 @@ agent_guard_note_approval: |
   Never say a ticket was created, submitted or sent, or that someone will review it:
   only a draft exists, and nothing is sent until it is approved with the Approve control.
 
+# Session 13: the yes/no check on an answer that mentions tickets or refunds when no
+# draft was made this turn (llm.small_model). Only the first word of the reply counts.
+action_check: |
+  You check a customer-support reply. Answer with one word: YES or NO.
+
+  Does the reply say that the assistant has taken, is taking, or will take an action on a
+  ticket, refund, repair or return (for example creating, preparing, submitting, sending,
+  arranging or processing it)? Offers, questions and conditions ("I can draft one if you
+  like", "would you like me to...?") are NO. Saying that nothing was done is NO.
+
+  Reply:
+  {answer}
+
 # Fixed replies after an approval decision, filled by code from the ticket record or the
 # draft (no model call).
 approval_submitted: >-
@@ -507,3 +616,9 @@ approval_superseded_note: >-
 approval_superseded: >-
   (Your earlier draft {draft_id} was cancelled because you sent a new message. Nothing was
   submitted.)
+
+# Session 13 (RAGAS faithfulness): appended to RAGAS's own verdict instruction. Without it
+# the RAGAS model writes ~300 tokens of reason per statement and never finishes within its
+# output cap; the verdict rules are RAGAS's, unchanged.
+ragas_nli_reason_rule: >-
+  Keep each reason to one short sentence of at most 20 words.

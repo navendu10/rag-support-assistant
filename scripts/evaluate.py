@@ -8,6 +8,7 @@ Usage:
     python scripts/evaluate.py --stage v4 --add-handoff-judge
     python scripts/evaluate.py --stage v4 --add-invented-judge
     python scripts/evaluate.py --stage v6 --only-ids g011,g046
+    python scripts/evaluate.py --stage v9 --heldout     # the frozen held-out set, once
 
 Filtered runs (--tag/--limit) are written to results/<stage>/subset/ (git-ignored).
 --rescore re-applies the current metric code to the stored full run (no LLM calls).
@@ -29,12 +30,14 @@ from typing import get_args
 
 from rag_assistant.config import get_settings, load_stage
 from rag_assistant.eval.metrics import format_metric
+from rag_assistant.eval.run_lock import single_run
 from rag_assistant.eval.runner import (
     add_handoff_judgements,
     add_invented_judgements,
     add_leak_judgements,
     evaluate_ids,
     evaluate_missing,
+    rejudge_correctness,
     rescore,
     run_evaluation,
 )
@@ -48,6 +51,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tag", choices=get_args(FailureTag), help="only this failure tag")
     parser.add_argument("--limit", type=int, help="only the first N questions")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--heldout",
+        action="store_true",
+        help="run the frozen held-out set once (results/heldout/<stage>/); never for tuning",
+    )
     mode.add_argument(
         "--rescore", action="store_true", help="recompute checks on the stored full run"
     )
@@ -71,6 +79,11 @@ def parse_args() -> argparse.Namespace:
         help="run the handoff judge on stored answers that have no verdict (false handoffs)",
     )
     mode.add_argument(
+        "--rejudge",
+        action="store_true",
+        help="re-run the correctness judge (eval.correctness_prompt) on the stored full run",
+    )
+    mode.add_argument(
         "--add-invented-judge",
         action="store_true",
         help="run the invented-content judge on stored answers and rebuilt contexts",
@@ -82,13 +95,17 @@ def parse_args() -> argparse.Namespace:
         args.add_leak_judge,
         args.add_handoff_judge,
         args.add_invented_judge,
+        args.rejudge,
         args.only_ids,
     )
     if any(stored_modes) and (args.tag or args.limit):
         parser.error("these modes use the stored full run; drop --tag and --limit")
+    if args.heldout and (args.tag or args.limit):
+        parser.error("the held-out set runs whole, once: drop --tag and --limit")
     return args
 
 
+@single_run("evaluate")
 def main() -> int:
     """Run the evaluation and print the headline numbers."""
     args = parse_args()
@@ -110,8 +127,10 @@ def main() -> int:
         out = add_handoff_judgements(stage, settings)
     elif args.add_invented_judge:
         out = add_invented_judgements(stage, settings)
+    elif args.rejudge:
+        out = rejudge_correctness(stage, settings)
     else:
-        out = run_evaluation(stage, settings, args.tag, args.limit)
+        out = run_evaluation(stage, settings, args.tag, args.limit, heldout=args.heldout)
     s = out.summary
     print(f"\nDone in {time.perf_counter() - start:.0f}s -> {out.out_dir}")
     for key in (

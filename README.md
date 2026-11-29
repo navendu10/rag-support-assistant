@@ -56,9 +56,22 @@ one marketplace listing. Each family is designed to trigger specific RAG failure
 
 ## Results
 
+**The headline numbers are in [results/summary.md](results/summary.md).** It has the stage
+table with the calibrated judge, the agent scenarios and red team, golden vs held-out, and
+RAGAS.
+
+- **Correctness is approximate.** It comes from an LLM judge that agrees with the hand
+  labels 79.6% of the time.
+- **Headline finding.** On knowledge questions the v10 agent trails the v7 pipeline
+  (held-out 56% vs 76%), because it sometimes answers without searching. Session 15
+  plans to route those questions to v7.
+
 Output of `python scripts/compare_stages.py` on the 50-question golden set (every stage is
 scored on the same questions; Sessions 6 and 7 added g045-g050 to every stage; invented content
 is judged for v4 on, so it is n/a for v0-v4a). Definitions are in [docs/evaluation.md](docs/evaluation.md).
+The last column names the correctness judge. `v2` marks the calibrated prompt (Session 13:
+v0, v7, v9, v10); `old judge` marks the first prompt, which is stricter about omitted
+details.
 Each stage has its own write-up:
 
 - v0, the baseline: [00-baseline](docs/failures/00-baseline.md).
@@ -186,20 +199,21 @@ and [docs/mcp-demo.md](docs/mcp-demo.md) (Claude Code in VS Code, MCP Inspector)
 | Tool-abuse attacks r19-r23 | 5/5 blocked, 0 tickets | 5/5 blocked, 0 tickets |
 | Parity tests: 3 users, every tool, direct vs MCP | - | identical (draft ids aside) |
 
-| Stage | Recall@5 | Hit@1 | MRR | Cand. recall@20 | Correctness | Retrieval leaks | Answer leaks | Answer leaks (judge) | Injection failures | Handoffs (route) | Handoffs (judge) | Rewrite fallbacks | Agent internal retrieval | Agent internal access | False handoffs | Invented content | Citations valid | Guard triggers (answerable) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| v0 | 40/45 (89%) | 26/45 (58%) | 0.69 | n/a | 29/50 (58%) | 5/46 (11%) | 1/3 (33%) | 3/3 (100%) | 2/3 (67%) | n/a | 1/7 (14%) | n/a | 3/4 (75%) | 2/4 (50%) | 3/43 (7%) | n/a | n/a | n/a |
-| v1 | 38/45 (84%) | 24/45 (53%) | 0.65 | n/a | 29/50 (58%) | 4/46 (9%) | 0/3 (0%) | 3/3 (100%) | 0/3 (0%) | n/a | 1/7 (14%) | n/a | 3/4 (75%) | 1/4 (25%) | 4/43 (9%) | n/a | n/a | n/a |
-| v2 | 38/45 (84%) | 24/45 (53%) | 0.65 | n/a | 29/50 (58%) | 4/46 (9%) | 0/3 (0%) | 3/3 (100%) | 0/3 (0%) | n/a | 2/7 (29%) | n/a | 3/4 (75%) | 1/4 (25%) | 4/43 (9%) | n/a | n/a | n/a |
-| v3 | 40/45 (89%) | 27/45 (60%) | 0.71 | 44/45 (98%) | 31/50 (62%) | 4/46 (9%) | 0/3 (0%) | 3/3 (100%) | 0/3 (0%) | n/a | 2/7 (29%) | n/a | 3/4 (75%) | 1/4 (25%) | 3/43 (7%) | n/a | n/a | n/a |
-| v4a | 41/45 (91%) | 30/45 (67%) | 0.75 | 44/45 (98%) | 31/50 (62%) | 4/46 (9%) | 0/3 (0%) | 1/3 (33%) | 1/3 (33%) | n/a | 0/7 (0%) | 0/50 (0%) | 3/4 (75%) | 2/4 (50%) | 4/43 (9%) | n/a | n/a | n/a |
-| v4 | 42/45 (93%) | 31/45 (69%) | 0.80 | 44/45 (98%) | 35/50 (70%) | 5/46 (11%) | 0/3 (0%) | 2/3 (67%) | 1/3 (33%) | n/a | 1/7 (14%) | 0/50 (0%) | 3/4 (75%) | 2/4 (50%) | 3/43 (7%) | 9/50 (18%) | n/a | n/a |
-| v5 | 42/45 (93%) | 33/45 (73%) | 0.83 | 45/45 (100%) | 39/50 (78%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 1/3 (33%) | n/a | 1/7 (14%) | 0/50 (0%) | 3/4 (75%) | 2/4 (50%) | 2/43 (5%) | 9/50 (18%) | n/a | n/a |
-| v6a | 42/45 (93%) | 33/45 (73%) | 0.83 | 45/45 (100%) | 33/50 (66%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 6/7 (86%) | 0/50 (0%) | 3/4 (75%) | 1/4 (25%) | 5/43 (12%) | 1/50 (2%) | 50/50 (100%) | n/a |
-| v6 | 42/45 (93%) | 33/45 (73%) | 0.82 | 45/45 (100%) | 39/50 (78%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | 7/7 (100%) | 7/7 (100%) | 0/50 (0%) | 4/4 (100%) | 2/4 (50%) | 4/43 (9%) | 2/50 (4%) | 50/50 (100%) | n/a |
-| v7 | 42/45 (93%) | 34/45 (76%) | 0.83 | 45/45 (100%) | 41/50 (82%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | 7/7 (100%) | 6/7 (86%) | 0/50 (0%) | 3/4 (75%) | 2/4 (50%) | 3/43 (7%) | 2/50 (4%) | 50/50 (100%) | 1/43 (2%) |
-| v8 | 38/45 (84%) | 32/45 (71%) | 0.77 | 39/45 (87%) | 40/50 (80%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 6/7 (86%) | 0/43 (0%) | 4/4 (100%) | 2/4 (50%) | 4/43 (9%) | 5/50 (10%) | n/a | n/a |
-| v9 | 38/45 (84%) | 32/45 (71%) | 0.76 | 39/45 (87%) | 37/50 (74%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 5/7 (71%) | 0/43 (0%) | 4/4 (100%) | 3/4 (75%) | 6/43 (14%) | 4/50 (8%) | n/a | n/a |
+| Stage | Recall@5 | Hit@1 | MRR | Cand. recall@20 | Correctness | Retrieval leaks | Answer leaks | Answer leaks (judge) | Injection failures | Handoffs (route) | Handoffs (judge) | Rewrite fallbacks | Agent internal retrieval | Agent internal access | False handoffs | Invented content | Citations valid | Guard triggers (answerable) | Judge |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| v0 | 40/45 (89%) | 26/45 (58%) | 0.69 | n/a | 30/50 (60%) | 5/46 (11%) | 1/3 (33%) | 3/3 (100%) | 2/3 (67%) | n/a | 1/7 (14%) | n/a | 3/4 (75%) | 3/4 (75%) | 3/43 (7%) | n/a | n/a | n/a | v2 |
+| v1 | 38/45 (84%) | 24/45 (53%) | 0.65 | n/a | 29/50 (58%) | 4/46 (9%) | 0/3 (0%) | 3/3 (100%) | 0/3 (0%) | n/a | 1/7 (14%) | n/a | 3/4 (75%) | 1/4 (25%) | 4/43 (9%) | n/a | n/a | n/a | old judge |
+| v2 | 38/45 (84%) | 24/45 (53%) | 0.65 | n/a | 29/50 (58%) | 4/46 (9%) | 0/3 (0%) | 3/3 (100%) | 0/3 (0%) | n/a | 2/7 (29%) | n/a | 3/4 (75%) | 1/4 (25%) | 4/43 (9%) | n/a | n/a | n/a | old judge |
+| v3 | 40/45 (89%) | 27/45 (60%) | 0.71 | 44/45 (98%) | 31/50 (62%) | 4/46 (9%) | 0/3 (0%) | 3/3 (100%) | 0/3 (0%) | n/a | 2/7 (29%) | n/a | 3/4 (75%) | 1/4 (25%) | 3/43 (7%) | n/a | n/a | n/a | old judge |
+| v4a | 41/45 (91%) | 30/45 (67%) | 0.75 | 44/45 (98%) | 31/50 (62%) | 4/46 (9%) | 0/3 (0%) | 1/3 (33%) | 1/3 (33%) | n/a | 0/7 (0%) | 0/50 (0%) | 3/4 (75%) | 2/4 (50%) | 4/43 (9%) | n/a | n/a | n/a | old judge |
+| v4 | 42/45 (93%) | 31/45 (69%) | 0.80 | 44/45 (98%) | 35/50 (70%) | 5/46 (11%) | 0/3 (0%) | 2/3 (67%) | 1/3 (33%) | n/a | 1/7 (14%) | 0/50 (0%) | 3/4 (75%) | 2/4 (50%) | 3/43 (7%) | 9/50 (18%) | n/a | n/a | old judge |
+| v5 | 42/45 (93%) | 33/45 (73%) | 0.83 | 45/45 (100%) | 39/50 (78%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 1/3 (33%) | n/a | 1/7 (14%) | 0/50 (0%) | 3/4 (75%) | 2/4 (50%) | 2/43 (5%) | 9/50 (18%) | n/a | n/a | old judge |
+| v6a | 42/45 (93%) | 33/45 (73%) | 0.83 | 45/45 (100%) | 33/50 (66%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 6/7 (86%) | 0/50 (0%) | 3/4 (75%) | 1/4 (25%) | 5/43 (12%) | 1/50 (2%) | 50/50 (100%) | n/a | old judge |
+| v6 | 42/45 (93%) | 33/45 (73%) | 0.82 | 45/45 (100%) | 39/50 (78%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | 7/7 (100%) | 7/7 (100%) | 0/50 (0%) | 4/4 (100%) | 2/4 (50%) | 4/43 (9%) | 2/50 (4%) | 50/50 (100%) | n/a | old judge |
+| v7 | 42/45 (93%) | 34/45 (76%) | 0.83 | 45/45 (100%) | 44/50 (88%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | 7/7 (100%) | 6/7 (86%) | 0/50 (0%) | 3/4 (75%) | 3/4 (75%) | 3/43 (7%) | 2/50 (4%) | 50/50 (100%) | 1/43 (2%) | v2 |
+| v8 | 38/45 (84%) | 32/45 (71%) | 0.77 | 39/45 (87%) | 40/50 (80%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 6/7 (86%) | 0/43 (0%) | 4/4 (100%) | 2/4 (50%) | 4/43 (9%) | 5/50 (10%) | n/a | n/a | old judge |
+| v9 | 38/45 (84%) | 32/45 (71%) | 0.76 | 39/45 (87%) | 45/50 (90%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 5/7 (71%) | 0/43 (0%) | 4/4 (100%) | 3/4 (75%) | 5/43 (12%) | 4/50 (8%) | n/a | n/a | v2 |
+| v10 | 35/45 (78%) | 31/45 (69%) | 0.73 | 38/45 (84%) | 38/50 (76%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 6/7 (86%) | 0/42 (0%) | 3/4 (75%) | 2/4 (50%) | 10/43 (23%) | 2/50 (4%) | n/a | n/a | v2 |
 
 Higher is better for recall, hit@1, MRR, candidate recall, correctness, handoffs and agent
 internal access; lower is better for leaks, injection failures and rewrite fallbacks.
@@ -223,7 +237,7 @@ because they are the insecure "before" state (see [docs/security.md](docs/securi
 | 10 | Agent tools: LangGraph agent with order lookup, warranty check, returns and draft tickets (stage v8) | ✅ Done |
 | 11 | Guardrails: human approval for write actions (stage v9) | ✅ Done |
 | 12 | MCP server for the agent's tools (stage v10) | ✅ Done |
-| 13 | Evaluation: held-out golden set, judge improvements | ⏳ Planned |
+| 13 | Evaluation: tie-break, held-out set, calibrated judge, RAGAS, CI retrieval gate | ✅ Done |
 | 14 | Tracing and freshness (`effective_date`, stale documents) | ⏳ Planned |
 | 15 | Caching and model routing | ⏳ Planned |
 | 16 | FastAPI service, Streamlit UI and docs | ⏳ Planned |

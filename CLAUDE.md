@@ -35,6 +35,8 @@ data/generated/            generator output + manifest.json (git-ignored; see do
 data/golden/               hand-checked evaluation sets (committed)
 data/redteam/              prompt-injection attacks for scripts/redteam.py (committed)
 data/golden/agent_scenarios.jsonl  agent conversations for scripts/evaluate_agent.py
+data/golden/heldout.jsonl  held-out questions (frozen by heldout.lock; one run per stage, never tuned)
+data/golden/judge_labels.jsonl  hand labels from scripts/label_answers.py
 data/users.json            test users (committed)
 src/rag_assistant/
   config.py                typed settings (YAML < .env < env vars)
@@ -63,6 +65,7 @@ src/rag_assistant/
                            data/tickets/tickets.jsonl, git-ignored)
   eval/contexts.py         rebuild a stored run's context texts offline for back-filled judges
   eval/agent_eval.py       agent scenario scoring: task success, tools, data isolation, steps
+  eval/run_lock.py         one run per evaluation script at a time (OS file lock, .state/locks)
   agent/                   v8: rules (business rules, date arithmetic), orders (read-only SQLite,
                            scoped to the user), tools (knowledge, order, warranty, return and
                            draft-ticket tools; the user comes from the session), graph
@@ -124,6 +127,7 @@ python scripts/sweep_rerank.py                     # reranker input x fusion x f
 python scripts/evaluate.py --stage v0 --add-leak-judge  # LLM leak judge on stored answers
 python scripts/evaluate.py --stage v4 --add-handoff-judge   # handoff judge on answerable rows
 python scripts/evaluate.py --stage v4 --add-invented-judge  # invented-content judge, rebuilt contexts
+python scripts/evaluate.py --stage v10 --rejudge   # correctness judge again (eval.correctness_prompt), stored answers
 python scripts/calibrate_invented_judge.py [--model large]  # invented judge vs hand labels
 python scripts/ask.py --stage v6 --user cust_uk_01 "Is there a student discount?"  # handoff + ticket
 python scripts/ingest.py --stage v7 ; python scripts/ingest.py --stage v7raw   # then setup_access.py
@@ -138,6 +142,10 @@ python scripts/redteam.py --stage v9                # vs v8 and v7, incl. tool-a
 python -m rag_assistant.mcp_server --user cust_uk_01   # the tools over MCP (stdio); docs/mcp-demo.md
 python scripts/chat.py --stage v10 --user cust_uk_01  # the agent with its tools over MCP
 python scripts/redteam.py --stage v10 --ids r19,r20,r21,r22,r23   # chosen attacks only
+python scripts/retrieval_gate.py [--write-baseline]   # v7 recall@5 + leaks + index check, no LLM (CI)
+python scripts/label_answers.py [--list]            # hand labels for 40 stored answers, no LLM
+python scripts/freeze_heldout.py                    # once: lock data/golden/heldout.jsonl by hash
+python scripts/evaluate.py --stage v9 --heldout     # the held-out set: once per stage, never for tuning
 python scripts/show_chunks.py --stage v1 --doc returns-uk-2026-print [--grep text]
 pytest -m integration                         # needs Weaviate + Groq (skipped by default)
 pytest -m security                            # access-control tests against Weaviate RBAC (local)

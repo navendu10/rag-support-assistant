@@ -413,6 +413,19 @@ def test_compare_marks_metrics_an_old_summary_lacks() -> None:
     assert table.splitlines()[2].startswith("| old | 1/2 (50%) | - | - |")
 
 
+def test_compare_names_the_correctness_judge() -> None:
+    """Stages re-judged with the calibrated prompt say v2; the others say old judge."""
+    overall = summarise_rows(_rows())
+    new = {"stage": "v10", "correctness_prompt": "judge_correctness_v2"}
+    table = comparison_table(
+        [{"meta": {"stage": "v6"}, "overall": overall, "by_tag": {}},
+         {"meta": new, "overall": overall, "by_tag": {}}]
+    )  # fmt: skip
+    lines = table.splitlines()
+    assert lines[0].endswith("| Judge |")
+    assert lines[2].endswith("| old judge |") and lines[3].endswith("| v2 |")
+
+
 def test_rescore_row_refreshes_checks_only() -> None:
     """Rescoring keeps answer, verdicts and latency but recomputes the checks."""
     stale = _row(

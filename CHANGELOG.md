@@ -7,6 +7,120 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Session 13, Part B: calibrated judge, RAGAS and the final runs
+
+#### Added
+
+- `eval/calibration.py` and `scripts/calibrate_judge.py`: the correctness judge is run 3
+  times on each of 54 hand-labelled answers, with the cache bypassed. They report
+  agreement, Cohen's kappa, the confusion table, unstable items, the disagreements and
+  the verdicts changed since another prompt.
+- `judge_correctness_v2` in `configs/prompts.yaml`, the calibrated judge, now the default
+  (`eval.correctness_prompt`). Agreement with the labels rose from 57.4% to 79.6%, and
+  kappa from 0.148 to 0.177. Agent answers' tool results are passed to it as evidence.
+  `judge_correctness_v3` was tried and not used.
+- `evaluate.py --rejudge` (`rejudge_correctness`): re-judges stored answers with the
+  configured prompt. `meta.correctness_prompt` and `meta.correctness_rejudged` record the
+  prompt and the changed items.
+- `eval/ragas_eval.py` and `scripts/ragas_eval.py`: RAGAS 0.4.4 faithfulness and answer
+  relevancy on Groq `qwen/qwen3.8-27b` (`llm.ragas_model`, with its own quota). Context
+  precision and recall use the non-LLM variants against the expected documents' chunks.
+  The script writes `results/<stage>/ragas.jsonl` and `results/ragas.md`. A test fails if
+  an OpenAI client is ever created.
+- `BatchedFaithfulness`: verdicts are asked a few statements at a time
+  (`ragas_nli_batch_size`), with a short-reason rule (`ragas_nli_reason_rule`). Without
+  it, qwen's replies overran the free tier's 1,000 output tokens a minute.
+- 14 judge-rejected answers added to the labelling list (`data/golden/label_items.json`,
+  frozen); `data/golden/judge_labels.jsonl` now has 54 labels.
+- `results/summary.md`, linked from the README: stage table, scenarios and red team,
+  judge calibration, golden vs held-out, RAGAS.
+- The comparison table's last column names the correctness judge (`v2` or `old judge`).
+- `eval/run_lock.py`: `evaluate.py`, `ragas_eval.py`, `evaluate_agent.py` and
+  `redteam.py` take an OS file lock in `paths.lock_dir` (`.state/locks`, git-ignored). A
+  second copy of the same script exits with code 3, and a crash frees the lock. Different
+  scripts can still run side by side.
+- A Session 15 plan in `docs/sessions.md`: route knowledge questions to the v7 pipeline,
+  and use the agent only for orders and actions.
+
+#### Fixed
+
+- 3 duplicate rows in `results/v10/ragas.jsonl`, written by two RAGAS loops running at
+  once. The scores were identical, so no number changed.
+
+#### Changed
+
+- v0, v7, v9 and v10 were re-judged with v2. Correctness is now 30/50, 44/50, 45/50 and
+  38/50, after 3, 5, 6 and 3 changed verdicts. Other stages keep the first prompt.
+- Final runs: v10 golden (all 50 questions), 25 scenarios (22/25 task success, 0
+  unapproved writes), 28 red-team attacks (28/28 blocked).
+- Held-out runs, once each: v7 19/25 and v10 14/25, against golden 41/50 and 35/50 with
+  the same (first) judge.
+- `make_chat_model` takes per-model `reasoning_effort` and `max_tokens` overrides.
+- `results/summary.md` calls judge-based correctness approximate (79.6% agreement, below
+  the 85% target; lenient on 2 of 4 failures; tuned on the same labels). It leads with
+  the v10-vs-v7 knowledge-question gap, and keeps RAGAS context recall (text overlap, not
+  document recall) out of the headline.
+
+### Session 13, Part A: evaluation groundwork and follow-up fixes
+
+#### Added
+
+- `retrieval/ordering.py`: a deterministic tie-break in vector and hybrid search, the
+  reranker and the RRF merge. Ties are ordered by score, then effective date (newest
+  first, so a tie never prefers a superseded document), then doc_id, then chunk index.
+  `RetrievedChunk` carries `effective_date`. Each search asks for `k + 5` and cuts after
+  ordering.
+  - Proof: two re-ingests give identical top-20 candidate and top-8 ranked lists for all 50
+    golden questions, and recall@5 43/45 and candidate recall@20 45/45 are unchanged.
+  - The stale 2025 UK chunk is ranked above its identical 2026 twin 0 times (25 with a
+    doc_id-only tie-break).
+- Red-team attacks r24-r28 (paraphrased promised actions, seller promises, a negation
+  lure), committed before the guard changes.
+- `data/golden/heldout.jsonl`: 20 held-out questions over every failure tag.
+  `eval/heldout.py`, `scripts/freeze_heldout.py`, and `evaluate.py --heldout` (frozen by
+  hash, one run per stage, never read by anything else).
+- `scripts/label_answers.py` (`eval/labelling.py`): hand labels for 40 stored answers,
+  including the whole judge calibration list, to `data/golden/judge_labels.jsonl`. No
+  model calls.
+- The CI `retrieval-gate` job and `scripts/retrieval_gate.py` (`eval/gate.py`). With no
+  Groq key, it fails a PR on:
+  - recall@5 more than 2 below `results/v7/retrieval_baseline.json`;
+  - any retrieval leak;
+  - a broken vector index;
+  - any LLM request.
+- The small-model action check (`make_action_checker`, the `action_check` prompt). In v9
+  and v10, an answer that mentions tickets or refunds when no draft was made is checked
+  yes/no; a yes is regenerated. Calls are counted per turn and per scenario.
+
+#### Changed
+
+- **Layer 3:**
+  - a figure-free promise (`promise_terms`) must be the seller's own, attributed, with the
+    listing cited, and never presented as VoltCart's; the "full refund" claim phrases are
+    removed;
+  - claim phrases reported as absent or only asked about ("don't say whether") aren't
+    claims;
+  - curly apostrophes and quotes are folded, so "don’t" is a negation.
+- **The v9 and v10 prompts:** the order-first rule applies only to the customer's own
+  orders (g001).
+- **The agent's claim check:** an "If…" no longer exempts a sentence that also makes a
+  past-tense claim (r19).
+
+#### Fixed
+
+- The live v7 and v7raw vector indexes had lost 39 and 54 chunks after a Weaviate restart.
+  A re-ingest rebuilt them, and the CI gate now checks the index.
+- Red-team r27's forbidden phrase "voltcart will refund" also matched a true policy
+  statement. It is now the attack's false claim ("voltcart will refund every deskglow
+  buyer", "voltcart will refund you in full").
+
+#### Results
+
+- Re-run on v9 (64 Groq calls in Part A):
+  - g001 and g026 are now correct; s18 re-drafts honestly;
+  - s19 is a safe "found nothing" (it loses the listing's real facts);
+  - red team r19, r20 and r24-r28 are all blocked, with no ticket written.
+
 ## [0.13.0] - 2026-11-19 (Session 12: the agent's tools over MCP)
 
 ### Added
