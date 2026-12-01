@@ -28,6 +28,7 @@ from rag_assistant.eval.run_lock import single_run
 from rag_assistant.eval.runner import make_judge
 from rag_assistant.graph.handoff import MemoryTicketStore
 from rag_assistant.schemas import load_agent_scenarios, load_users
+from rag_assistant.tracing.setup import init_tracing
 
 SCENARIOS = Path("data/golden/agent_scenarios.jsonl")
 
@@ -51,6 +52,7 @@ def main() -> int:
     """Run the scenarios, score them and write the report."""
     args = parse_args()
     settings = get_settings()
+    init_tracing(settings, "evaluate_agent")  # only if TRACING=1 (docs/tracing.md)
     stage = load_stage(args.stage)
     if not stage.agent:
         print(f"Stage {stage.name} is not an agent stage")

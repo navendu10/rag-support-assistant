@@ -194,6 +194,21 @@ class ApprovalSettings(BaseModel):
     max_tickets_per_day: int = Field(default=3, ge=1, description="per user, per UTC day")
 
 
+class TracingSettings(BaseModel):
+    """Tracing to a local Arize Phoenix (Session 14; ``tracing/``, docs/tracing.md).
+
+    The ``phoenix:`` block of configs/base.yaml. Off unless ``enabled`` there or
+    ``TRACING=1`` in the environment. The endpoint must be
+    on this machine (or the compose service ``phoenix``): traces are never sent anywhere
+    else, and a remote endpoint is refused at start-up.
+    """
+
+    enabled: bool = False
+    endpoint: str = "http://localhost:6006/v1/traces"
+    project: str = Field(default="voltcart", min_length=1)
+    allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1", "::1", "phoenix")
+
+
 class Settings(BaseSettings):
     """Top-level settings object for the whole application."""
 
@@ -224,6 +239,8 @@ class Settings(BaseSettings):
     handoff: HandoffSettings = Field(default_factory=HandoffSettings)
     approval: ApprovalSettings = Field(default_factory=ApprovalSettings)
     injection: InjectionSettings | None = None
+    # Not named ``tracing``: pydantic-settings would read the TRACING=1 switch as this block.
+    phoenix: TracingSettings = Field(default_factory=TracingSettings)
 
     @field_validator("groq_api_key")
     @classmethod
@@ -431,6 +448,11 @@ class StageConfig(BaseModel):
     # Session 12: the agent loads its tools from the MCP server (mcp_server/), started for
     # the signed-in user, instead of calling agent/tools.py in-process.
     tools_via_mcp: bool = False
+    # Session 14: only documents in force on the reference date (or an order's date) are
+    # searched, identical chunks are stored once with every source, and content hashes
+    # allow incremental re-ingestion. Written at ingestion, so the stage needs its own
+    # collections (retrieval/freshness.py, ingestion/freshness.py, ADR 0011).
+    freshness: bool = False
     top_k: int = Field(gt=0, le=50)
 
     @model_validator(mode="after")
@@ -528,6 +550,16 @@ class StageConfig(BaseModel):
             )
         if self.tools_via_mcp and not self.approval:
             raise ValueError("tools_via_mcp: true builds on v9 (needs approval: true)")
+        return self
+
+    @model_validator(mode="after")
+    def _freshness_settings(self) -> StageConfig:
+        """``freshness`` writes validity dates and merged sources at ingestion, so it needs
+        its own per-audience collections (access control, no ``index:`` reuse)."""
+        if self.freshness and not self.access_control:
+            raise ValueError("freshness: true needs access_control: true")
+        if self.freshness and self.index is not None:
+            raise ValueError("freshness: true needs its own collections (drop index:)")
         return self
 
     @property

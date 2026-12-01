@@ -442,28 +442,62 @@ the score (the share of all statements supported) are RAGAS's own. g001 at v0 sc
 - Rows without a context get no faithfulness or context metrics; rows without expected
   documents get no context precision or recall.
 
-### The CI retrieval gate (Session 13)
+### The CI retrieval gate (Sessions 13 and 14)
 
 The `retrieval-gate` job in `.github/workflows/ci.yml` runs on every PR with **no Groq
 key**:
 
 1. it starts Weaviate from `docker-compose.yml`, with a throwaway admin key that exists
    only in the workflow;
-2. it generates the dummy data, ingests v7 with FastEmbed (the models are cached between
-   runs) and creates the roles;
-3. it runs `scripts/retrieval_gate.py`, which searches every golden question with v7's
-   **stored** rewrite, as its user, with that role's key.
+2. it generates the dummy data, ingests **v7 and v11** with FastEmbed (the models are
+   cached between runs) and creates the roles;
+3. it runs `scripts/ingest.py --stage v11 --changed` (nothing changed, so nothing moves),
+   which ends with the vector-index self-check;
+4. it runs `scripts/retrieval_gate.py`, which searches every golden question with v7's
+   **stored** rewrite, as its user, with that role's key (`eval/retrieval_check.py`).
 
-**It fails if:**
+**v11 is the primary gated stage (Session 14); v7 is the secondary check.** The gate fails
+if:
 
-- recall@5 is more than 2 questions below `results/v7/retrieval_baseline.json` (43/45 with
-  the date tie-break; the misses are g009 and g049);
+- recall@5 is more than 2 questions below the stage's baseline:
+  `results/v11/retrieval_baseline.json` and `results/v7/retrieval_baseline.json`, 43/45
+  each (the misses are g009 and g049);
+- **v11 only:** any top 5 holds a chunk of a document not in force on the reference date
+  (`stale_in_top5 = 0`) or the same text twice (`duplicates_in_top5 = 0`);
 - any internal chunk reaches a customer's ranked results or candidates;
-- any v7 chunk can't find itself by its own vector (a broken index);
+- any chunk can't find itself by its own vector (a broken index). Identical chunks have
+  identical vectors and tie, so each query asks for as many results as the chunk has
+  twins, plus two;
 - any HTTP request reached the LLM provider (the transport's counters).
 
-Locally the gate takes about 90 s, including the index check. Change the baseline only
-deliberately: `python scripts/retrieval_gate.py --write-baseline`.
+v7 still has 9/50 stale and 14/50 duplicate top 5s, and that's expected: it is the stage
+without freshness. Locally the gate takes about 2.5 minutes, including the index checks.
+Change a baseline only deliberately: `python scripts/retrieval_gate.py --write-baseline
+v11` (or `v7`). The 2027 UK policy (Session 14) didn't move v7's recall, so v7's baseline
+was kept.
+
+### Freshness metrics (Session 14)
+
+`python scripts/freshness_metrics.py` compares v10's knowledge retrieval (v7's pipeline on
+`Chunks_v7`) with v11's, with no LLM, and writes `results/v11/freshness.md`:
+
+- **recall@5;**
+- **stale_in_top5:** questions whose top 5 holds a chunk of a superseded or
+  not-yet-in-force document on the reference date;
+- **duplicates_in_top5:** questions whose top 5 holds the same whitespace-normalised text
+  twice;
+- **leaks;**
+- **stored chunk counts** and what deduplication removed.
+
+It also runs an **incremental re-ingest trial** on temporary collections
+(`eval/incremental_check.py`):
+
+1. Change one table row of `returns-us-2026` in a copy of the data.
+2. Run `ingest_changed` against the copy, then check that the old chunks are gone, every
+   other object kept its id, and the index self-check passes.
+3. Change it back incrementally, and check the original chunks are restored.
+
+`--skip-trial` leaves the trial out.
 
 ## Judges
 

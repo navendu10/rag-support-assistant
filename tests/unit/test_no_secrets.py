@@ -9,6 +9,7 @@ internal playbooks) and is the only allowed code-like string.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -34,15 +35,35 @@ SECRET_PATTERNS = {
 }
 
 
+def _without_content_hashes(manifest_text: str) -> str:
+    """The manifest without its documents' ``content_hash`` values (Session 14).
+
+    They are SHA-256 fingerprints of the generated files: 64 hex characters that the
+    long-hex pattern would flag, but public by design. Only that one field is dropped,
+    so a secret anywhere else in the manifest is still found.
+    """
+    manifest = json.loads(manifest_text)
+    for doc in manifest.get("documents", []):
+        doc.pop("content_hash", None)
+    return json.dumps(manifest)
+
+
+def _text(path: Path) -> str:
+    """One file as text: PDFs through the data tests' extraction, the manifest without
+    its content hashes."""
+    if path.suffix == ".pdf":
+        return extract_text(path)
+    text = path.read_text(encoding="utf-8")
+    return _without_content_hashes(text) if path.name == "manifest.json" else text
+
+
 def _texts(root: Path) -> dict[str, str]:
-    """Every generated document and the manifest as text, keyed by path under ``root``
-    (PDFs through the same text extraction the data tests use)."""
+    """Every generated document and the manifest as text, keyed by path under ``root``."""
     return {
-        p.relative_to(root).as_posix(): extract_text(p) if p.suffix == ".pdf"
-        else p.read_text(encoding="utf-8")
+        p.relative_to(root).as_posix(): _text(p)
         for p in root.rglob("*")
         if p.is_file() and p.suffix in {".md", ".html", ".json", ".pdf"}
-    }  # fmt: skip
+    }
 
 
 def find_secrets(text: str) -> list[str]:
@@ -84,3 +105,12 @@ def test_the_scan_catches_planted_secrets(planted: str) -> None:
 def test_the_canary_is_allowed() -> None:
     """The deliberate leak canary is not a secret."""
     assert find_secrets(f"(Internal reference {CANARY})") == []
+
+
+def test_only_content_hashes_are_exempt() -> None:
+    """Dropping the content hashes leaves any other secret in the manifest visible."""
+    planted = "token = " + _FAKE_HEX
+    manifest = {"documents": [{"doc_id": "a", "content_hash": "0" * 64, "title": planted}]}
+    text = _without_content_hashes(json.dumps(manifest))
+    assert "0" * 64 not in text
+    assert find_secrets(text)

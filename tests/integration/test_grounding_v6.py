@@ -18,7 +18,7 @@ from rag_assistant.graph.handoff import JsonlTicketStore
 from rag_assistant.pipeline import Pipeline
 from rag_assistant.schemas import User, load_golden, load_users
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.llm]  # calls Groq: --run-llm
 
 # Promises or amounts g018's late-delivery answer must not contain (customer, UK).
 CREDIT_PROMISES = (

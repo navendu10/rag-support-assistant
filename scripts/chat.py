@@ -41,6 +41,7 @@ from rag_assistant.query.describe import (
     describe_timings,
 )
 from rag_assistant.schemas import Turn, User, load_users
+from rag_assistant.tracing.setup import init_tracing
 
 
 def parse_args() -> argparse.Namespace:
@@ -111,6 +112,7 @@ def main() -> int:
     """Run the chat loop until /quit or end of input."""
     args = parse_args()
     settings = get_settings()
+    init_tracing(settings, "chat")  # only if TRACING=1 (docs/tracing.md)
     users = {u.user_id: u for u in load_users(settings.paths.resolve(settings.paths.users_file))}
     if args.user not in users:
         print(f"Unknown user {args.user!r}. Choose from: {', '.join(users)}")

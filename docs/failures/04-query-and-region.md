@@ -498,7 +498,7 @@ stages, so they add to the optimism described below.
 
 - **Stale documents (g016, g017):** the filter keeps the outdated 2025 UK policy,
   which has region UK. g017 got *worse* because of it. That needs `effective_date`
-  filtering (Session 14).
+  filtering: fixed in Session 14 ([Freshness](#freshness-session-14-stage-v11) below).
 - **Issue [#6](https://github.com/navendu10/rag-support-assistant/issues/6)** (merged
   sections get the wrong context header) didn't block g012, which is now correct with the
   UK policy at rank 2. The bug is still open.
@@ -531,3 +531,85 @@ Several single-question flips are judge noise: g045 between v4a and v4, g047, g0
 | What filtering can't do | Separate current from stale policies in the same region (g017 regressed), or keep internal documents out (retrieval leaks 4 → 5) |
 | What rewriting broke | Product-specific warranty questions lose the product (g027 injection), vague words become products (g009, g016, g047), and details that decide retrieval get dropped (g020) |
 | Next | Session 7 must keep internal playbooks out before search. Session 8 (grounding) for answers that have the right context and still go wrong (g014, g018's invented credit). Session 13 for the judges; Session 14 (freshness) for `effective_date` |
+
+## Freshness (Session 14, stage v11)
+
+### Symptom
+
+The region filter keeps every UK policy, whatever its date. In Session 14 the knowledge
+base gained a 2027 UK returns policy, published before it takes effect (opened audio
+**21 days**). On today's knowledge base, v10 answers g016, *"What's the return period for
+opened earbuds in the UK?"*, with **"21 days"** (judged INCORRECT). In Session 13 it said
+15 days. Its context held the superseded 2025 policy and both copies of the 2027 one, but
+not the 2026 policy in force.
+
+### Reproduction
+
+```powershell
+python scripts/ask.py --stage v10 --user cust_uk_01 "What's the return period for opened earbuds in the UK?"
+python scripts/freshness_metrics.py --skip-trial      # no LLM: stale_in_top5, duplicates_in_top5
+```
+
+The traced run is the worked example in [docs/tracing.md](../tracing.md). It shows the
+2025, 2026 and 2027 chunks tied at 0.95, and a rerank top 4 without the 2026 policy.
+
+### Root cause
+
+- **The versions are indistinguishable to the search.** They share a title and region,
+  and most of their text, so they score the same.
+- **The Session 13 tie-break prefers the newest effective date,** which puts the
+  not-yet-in-force 2027 policy first.
+- **Nothing in the search knows which version is in force on a given day.**
+- **Print twins waste slots.** The Markdown and print versions are the same text, so
+  twins took two of the five top slots in 14 of 50 questions.
+
+### Fix (ADR 0011)
+
+- **Validity from metadata.** The generators set each document's `superseded_by`. A
+  version is valid from its `effective_date` until its successor's.
+- **A date filter in the database.** Ingestion writes `valid_from` and `valid_until`, and
+  the search keeps only `valid_from <= D < valid_until`, inside the Weaviate query beside
+  the region filter. `D` is the reference date, or an order's date passed by the agent as
+  `as_of`, never later than the reference date.
+- **One chunk per text.** Identical chunks (whitespace-normalised, same region, audience,
+  trust and dates) are stored once and list every source.
+- **Incremental re-ingestion** by content hash.
+
+### Before and after
+
+No LLM; every golden question with v7's stored rewrite
+([results/v11/freshness.md](../../results/v11/freshness.md)):
+
+| | v10 (v7 pipeline, `Chunks_v7`) | v11 |
+|---|---|---|
+| Recall@5 | 43/45 | 43/45 |
+| Questions with a stale or future chunk in the top 5 | 9/50 | **0/50** |
+| Stale or future chunks in all top 5s (of which 2027) | 23 (16) | **0 (0)** |
+| Questions with the same text twice in the top 5 | 14/50 | **0/50** |
+| Chunks stored | 176 | **160** (16 merged; 13 byte-identical) |
+
+With the model, on the stale-tagged golden questions only
+([results/v11/stale/](../../results/v11/stale/)):
+
+| | v10, Session 13 | v10, today | v11 |
+|---|---|---|---|
+| g016 (opened earbuds, UK) | correct, 15 days (2025 policy in its top 5) | **wrong, 21 days** (2025 and 2027 policies) | **correct, 15 days** (2026 policy only) |
+| g017 (delivered 15 days ago, opened) | correct (order tools) | correct (order tools) | correct (order tools; after one prompt rewording) |
+
+- **v11's first g017 run was wrong.** The new prompt note about `as_of` led the model to
+  ask for an order id instead of looking the order up. Rewording it once ("handle orders
+  exactly as above; never ask for a date or id just for this") fixed it.
+- **These are two golden questions,** and the note was reworded after seeing one of them,
+  so take them as a check, not a measurement.
+- **The order-date path** (`as_of`) is tested with unit tests and dev cases, not with
+  held-out g110, which stays frozen.
+
+### Still open
+
+- **Each policy's first chunk** (the PDF parser makes "Effective date" a heading) and
+  India's print table (its header repeats after a page break) differ from their Markdown
+  twins, so they aren't merged. duplicates_in_top5 counts identical text only, so it
+  doesn't see them, but in 6 of 50 questions (g003, g013, g014, g015, g020, g025) v11's
+  top 5 still holds such a near-duplicate pair.
+- **The assistant can't announce a coming change.** The 2027 policy can't be quoted before
+  2027-01-01, even when a customer asks what will change.

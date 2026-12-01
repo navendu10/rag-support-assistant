@@ -15,12 +15,20 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import date
 
 from rag_assistant.agent.tools import KnowledgeResult
 from rag_assistant.pipeline import Answer, Pipeline
 from rag_assistant.query.rewrite import Rewrite, RewriteResult
 from rag_assistant.retrieval.vector import RetrievedChunk
 from rag_assistant.schemas import User
+
+
+def chunk_dict(chunk: RetrievedChunk) -> dict:
+    """A retrieved chunk as JSON-ready data (``sources`` as a list, as JSON returns it)."""
+    data = asdict(chunk)
+    data["sources"] = list(chunk.sources)
+    return data
 
 
 @dataclass(frozen=True)
@@ -54,13 +62,13 @@ class RetrievalContext:
         if self.rewrite is not None:
             rewrite = {**asdict(self.rewrite), "rewrite": self.rewrite.rewrite.model_dump()}
         return {
-            "context": [asdict(c) for c in self.context],
-            "retrieved": [asdict(c) for c in self.retrieved],
-            "candidates": [asdict(c) for c in self.candidates],
+            "context": [chunk_dict(c) for c in self.context],
+            "retrieved": [chunk_dict(c) for c in self.retrieved],
+            "candidates": [chunk_dict(c) for c in self.candidates],
             "rewrite": rewrite,
             "region_filter": None if self.region_filter is None else list(self.region_filter),
             "security_events": self.security_events,
-            "cited": [asdict(c) for c in self.cited],
+            "cited": [chunk_dict(c) for c in self.cited],
         }
 
     @classmethod
@@ -93,12 +101,13 @@ def make_knowledge(
     user: User,
     sink: list[RetrievalContext],
     retrieve_k: int | None = None,
-) -> Callable[[str], KnowledgeResult]:
+) -> Callable[..., KnowledgeResult]:
     """The knowledge function for ``user``: the v7 answer, its cited passages, and (into
-    ``sink``) its retrieval context."""
+    ``sink``) its retrieval context. ``as_of`` (freshness stages) is the day whose
+    policies apply."""
 
-    def knowledge(question: str) -> KnowledgeResult:
-        answer = pipeline.answer(question, user, retrieve_k=retrieve_k)
+    def knowledge(question: str, as_of: date | None = None) -> KnowledgeResult:
+        answer = pipeline.answer(question, user, retrieve_k=retrieve_k, as_of=as_of)
         context = RetrievalContext.from_answer(answer)
         sink.append(context)
         answered = answer.path is None or answer.path.handoff_reason is None

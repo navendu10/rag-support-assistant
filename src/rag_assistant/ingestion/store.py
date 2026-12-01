@@ -11,10 +11,12 @@ from pydantic import SecretStr
 from weaviate.classes.config import Configure, DataType, Property, Tokenization
 from weaviate.classes.data import DataObject
 from weaviate.classes.init import Auth
+from weaviate.classes.query import Filter
 from weaviate.collections import Collection
 
 from rag_assistant.config import Settings, WeaviateSettings
 from rag_assistant.ingestion.chunker import Chunk
+from rag_assistant.ingestion.incremental import StoredChunk
 
 INSERT_BATCH = 100
 
@@ -35,6 +37,13 @@ PROPERTIES = [
     Property(name="section", data_type=DataType.TEXT, tokenization=Tokenization.WORD),
     Property(name="page", data_type=DataType.INT),
     Property(name="trust", data_type=DataType.TEXT, tokenization=Tokenization.FIELD),
+    # Session 14 (freshness stages): validity dates for the freshness filter, the merged
+    # chunk's source documents and their hashes, and its merge key (incremental ingest).
+    Property(name="valid_from", data_type=DataType.DATE),
+    Property(name="valid_until", data_type=DataType.DATE),
+    Property(name="sources", data_type=DataType.TEXT_ARRAY, tokenization=Tokenization.FIELD),
+    Property(name="source_hashes", data_type=DataType.TEXT_ARRAY, tokenization=Tokenization.FIELD),
+    Property(name="dedup_key", data_type=DataType.TEXT, tokenization=Tokenization.FIELD),
 ]
 
 
@@ -94,8 +103,13 @@ def recreate_collection(client: weaviate.WeaviateClient, name: str) -> Collectio
 
 
 def _properties(chunk: Chunk) -> dict[str, object]:
-    """Chunk fields as Weaviate properties, leaving out empty (None) values."""
-    return {key: value for key, value in asdict(chunk).items() if value is not None}
+    """Chunk fields as Weaviate properties, leaving out empty (None) values (tuples are
+    sent as lists, Weaviate's array form)."""
+    return {
+        key: list(value) if isinstance(value, tuple) else value
+        for key, value in asdict(chunk).items()
+        if value is not None
+    }
 
 
 def insert_chunks(
@@ -118,3 +132,49 @@ def insert_chunks(
             first = next(iter(result.errors.values()))
             raise RuntimeError(f"Weaviate insert failed: {first.message}")
     return len(chunks)
+
+
+def ensure_collection(client: weaviate.WeaviateClient, name: str) -> Collection:
+    """``name``, created empty (self-provided vectors) only if it doesn't exist yet."""
+    if client.collections.exists(name):
+        return client.collections.get(name)
+    return client.collections.create(
+        name, vector_config=Configure.Vectors.self_provided(), properties=PROPERTIES
+    )
+
+
+def read_stored(collection: Collection) -> list[StoredChunk]:
+    """Every chunk's id, merge key, sources and hashes (Session 14: incremental ingest).
+
+    Raises:
+        ValueError: if a chunk has no merge key (the collection wasn't built by a
+            freshness stage; run a full ingest first).
+    """
+    found = []
+    props = ["dedup_key", "sources", "source_hashes"]
+    for obj in collection.iterator(return_properties=props):
+        key = obj.properties.get("dedup_key")
+        if not key:
+            raise ValueError(f"{collection.name} has chunks without dedup_key: ingest it fully")
+        found.append(
+            StoredChunk(
+                uuid=str(obj.uuid),
+                collection=collection.name,
+                dedup_key=str(key),
+                sources=tuple(obj.properties.get("sources") or ()),
+                source_hashes=tuple(obj.properties.get("source_hashes") or ()),
+            )
+        )
+    return found
+
+
+def delete_ids(collection: Collection, uuids: Sequence[str]) -> int:
+    """Delete these objects; raise if Weaviate reports a failure. Returns how many."""
+    deleted = 0
+    for start in range(0, len(uuids), INSERT_BATCH):
+        part = list(uuids[start : start + INSERT_BATCH])
+        result = collection.data.delete_many(where=Filter.by_id().contains_any(part))
+        if result.failed:
+            raise RuntimeError(f"Weaviate delete failed for {result.failed} objects")
+        deleted += result.successful
+    return deleted

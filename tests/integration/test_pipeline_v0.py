@@ -14,7 +14,7 @@ from rag_assistant.llm import make_chat_model
 from rag_assistant.pipeline import Pipeline
 from rag_assistant.schemas import GoldenItem
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.llm]  # calls Groq: --run-llm
 
 
 @pytest.fixture(scope="module")

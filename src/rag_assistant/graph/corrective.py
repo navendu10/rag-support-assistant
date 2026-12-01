@@ -46,6 +46,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -87,8 +88,9 @@ class FlowSteps(Protocol):
         regions: tuple[str, ...] | None = None,
         user: User | None = None,
         fetch_k: int | None = None,
+        as_of: date | None = None,
     ) -> Retrieval:
-        """Search, rerank and cut to ``k``."""
+        """Search, rerank and cut to ``k`` (``as_of``: freshness stages' search date)."""
 
     def generate_grounded(
         self, question: str, chunks: Sequence, user: User, note: str | None = None
@@ -103,6 +105,7 @@ class FlowState(TypedDict, total=False):
     user: User
     history: Sequence[Turn]
     retrieve_k: int
+    as_of: date | None  # v11: the day whose documents apply (None: the reference date)
     rewrite: RewriteResult | None
     search_text: str
     standalone: str
@@ -241,15 +244,25 @@ class CorrectiveFlow:
         return g
 
     def run(
-        self, question: str, user: User, history: Sequence[Turn] = (), retrieve_k: int = 0
+        self,
+        question: str,
+        user: User,
+        history: Sequence[Turn] = (),
+        retrieve_k: int = 0,
+        as_of: date | None = None,
     ) -> FlowOutcome:
-        """Answer ``question`` for ``user``; returns the final state as a ``FlowOutcome``."""
+        """Answer ``question`` for ``user``; returns the final state as a ``FlowOutcome``.
+
+        ``as_of`` (freshness stages) is kept for both searches, so the wider retry can't
+        reach documents the first search excluded.
+        """
         s = self.graph.invoke(
             {
                 "question": question,
                 "user": user,
                 "history": history,
                 "retrieve_k": max(self._top_k, retrieve_k),
+                "as_of": as_of,
                 "context_k": self._top_k,
                 "retry_used": False,
                 "retry_trigger": "none",
@@ -321,6 +334,7 @@ class CorrectiveFlow:
             regions=state["regions"],
             user=state["user"],
             fetch_k=fetch_k,
+            as_of=state.get("as_of"),
         )
 
     def retrieve(self, state: FlowState) -> FlowState:

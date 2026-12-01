@@ -42,6 +42,7 @@ from rag_assistant.eval.runner import (
     run_evaluation,
 )
 from rag_assistant.schemas import FailureTag
+from rag_assistant.tracing.setup import init_tracing
 
 
 def parse_args() -> argparse.Namespace:
@@ -111,6 +112,7 @@ def main() -> int:
     args = parse_args()
     start = time.perf_counter()
     stage, settings = load_stage(args.stage), get_settings()
+    init_tracing(settings, "evaluate")  # only if TRACING=1 (docs/tracing.md)
     if stage.redteam_only:
         print(f"Stage {stage.name} is red-team only; use scripts/redteam.py")
         return 2

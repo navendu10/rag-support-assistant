@@ -45,6 +45,7 @@ from datetime import date
 from decimal import Decimal
 
 from rag_assistant.retrieval.vector import RetrievedChunk
+from rag_assistant.tracing.spans import span
 
 logger = logging.getLogger(__name__)
 
@@ -397,7 +398,18 @@ class OutputGuard:
         ]  # fmt: skip
         for problem in problems:
             logger.warning("OUTPUT GUARD: %s", problem)
-        return GuardVerdict(passed=not problems, problems=problems)
+        with span(
+            "guard",
+            "GUARDRAIL",
+            **{
+                "guard.passed": not problems,
+                "guard.problems": problems,
+                "guard.cited": [f"{c.doc_id}#{c.chunk_index}" for c in cited],
+                "guard.store_sources": len(store),
+                "guard.tool_results": len(trusted_texts),
+            },
+        ):
+            return GuardVerdict(passed=not problems, problems=problems)
 
 
 def _cited_label(numbers: Sequence[int]) -> str:

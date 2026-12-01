@@ -1,14 +1,22 @@
-"""The CI retrieval gate: v7 recall@5 and retrieval leaks, with no LLM call (Session 13).
+"""The CI retrieval gate: v11 (primary) and v7 (secondary), with no LLM call.
 
 Usage:
-    python scripts/retrieval_gate.py                    # check against the baseline
-    python scripts/retrieval_gate.py --write-baseline   # record a new baseline (deliberately)
+    python scripts/retrieval_gate.py                    # check both stages
+    python scripts/retrieval_gate.py --write-baseline v11   # record one stage's baseline
 
-Needs Weaviate with v7's collections ingested and the role keys from setup_access.py.
-Every golden question is searched with v7's stored rewrite, as its user. Exit 1 if recall@5
-drops more than 2 questions below results/v7/retrieval_baseline.json, if any internal chunk
-reaches a customer, if a v7 chunk can't find itself in the vector index, or if any LLM
-request was made. See docs/evaluation.md ("The CI retrieval gate").
+Needs Weaviate with v7's and v11's collections ingested and the role keys from
+setup_access.py. Every golden question is searched with v7's stored rewrite, as its user
+(``eval/retrieval_check.py``).
+
+- **v11** (Session 14, primary): fails if recall@5 drops more than 2 questions below
+  results/v11/retrieval_baseline.json, or if any top 5 holds a stale or future chunk
+  (stale_in_top5 = 0) or the same text twice (duplicates_in_top5 = 0).
+- **v7** (Session 13, secondary): fails if recall@5 drops more than 2 below
+  results/v7/retrieval_baseline.json.
+- **Both**: fail on any retrieval leak, any chunk its own vector can't find, or any LLM
+  request.
+
+See docs/evaluation.md ("The CI retrieval gate").
 """
 
 from __future__ import annotations
@@ -18,111 +26,88 @@ import json
 import sys
 import time
 
-import weaviate
-from weaviate.classes.init import Auth
-
+from rag_assistant.agent.rules import load_business_rules
 from rag_assistant.config import get_settings, load_stage
 from rag_assistant.eval.gate import (
-    BASELINE_FILE,
+    PRIMARY_STAGE,
+    SECONDARY_STAGE,
     GateResult,
+    baseline_path,
     baseline_record,
-    leaks_for,
+    freshness_problems,
     load_baseline,
     problems,
 )
-from rag_assistant.eval.metrics import recall_hit
-from rag_assistant.eval.runner import load_rows, output_dir
-from rag_assistant.graph.handoff import MemoryTicketStore
-from rag_assistant.llm import transport_stats
-from rag_assistant.pipeline import Pipeline
-from rag_assistant.schemas import load_golden, load_users
+from rag_assistant.eval.retrieval_check import RetrievalCheck, check_retrieval, index_misses
+
+NOTES = {
+    "v11": "v11 (freshness: in force only, deduplicated), v7's stored rewrites (Session 14)",
+    "v7": "v7, stored rewrites, tie-break on; 2027 UK policy added (Session 14)",
+}
 
 
 def parse_args() -> argparse.Namespace:
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--write-baseline", action="store_true", help="record the baseline")
+    parser.add_argument(
+        "--write-baseline",
+        choices=[PRIMARY_STAGE, SECONDARY_STAGE],
+        help="record this stage's baseline (deliberately) instead of checking it",
+    )
     return parser.parse_args()
 
 
-def index_misses(collections: list[str]) -> list[str]:
-    """Collections where some chunk isn't found by its own vector (admin key)."""
+def run_stage(name: str) -> tuple[RetrievalCheck, GateResult]:
+    """One stage's check, and the gate's view of it (with the index self-check)."""
     settings = get_settings()
-    key = settings.weaviate_admin_key
-    client = weaviate.connect_to_local(
-        host=settings.weaviate.host,
-        port=settings.weaviate.http_port,
-        grpc_port=settings.weaviate.grpc_port,
-        auth_credentials=Auth.api_key(key.get_secret_value()) if key else None,
+    stage = load_stage(name)
+    check = check_retrieval(
+        stage, settings, load_stage(SECONDARY_STAGE), load_business_rules().reference_date
     )
-    found = []
-    try:
-        for name in collections:
-            col, total, missing = client.collections.get(name), 0, 0
-            for obj in col.iterator(include_vector=True, return_properties=[]):
-                vector = obj.vector.get("default") if isinstance(obj.vector, dict) else obj.vector
-                total += 1
-                hits = col.query.near_vector(near_vector=vector, limit=3).objects
-                missing += not any(h.uuid == obj.uuid for h in hits)
-            if missing:
-                found.append(f"{name}: {missing}/{total} chunks not found by their own vector")
-    finally:
-        client.close()
-    return found
+    misses = index_misses(settings, sorted(stage.audience_collections.values()))
+    result = GateResult(
+        check.recall_hits, check.questions, check.leaks, misses, check.llm_requests, check.misses
+    )
+    return check, result
 
 
-def run_gate() -> GateResult:
-    """Search every golden question with v7's stored rewrite, as its user."""
-    settings = get_settings()
-    stage = load_stage("v7")
-    items = {i.id: i for i in load_golden(settings.paths.resolve(settings.paths.golden_file))}
-    users = {u.user_id: u for u in load_users(settings.paths.resolve(settings.paths.users_file))}
-    k = settings.eval.recall_k
-    hits, questions, leaks, misses = 0, 0, [], []
-    with Pipeline.from_stage(stage, settings, tickets=MemoryTicketStore()) as pipeline:
-        for row in load_rows(output_dir(settings, stage, False)):
-            rewrite, user = row.rewrite, users[row.user_id]
-            if rewrite is None:
-                continue
-            found = pipeline.retrieve_ranked(
-                rewrite.search_query,
-                k,
-                rerank_query=rewrite.standalone_question,
-                extra_codes=rewrite.product_codes,
-                regions=pipeline.regions_for(user),
-                user=user,
-            )
-            leaks += leaks_for(row.id, user.user_id, user.role, [*found.ranked, *found.candidates])
-            expected = items[row.id].expected_doc_ids
-            if expected:
-                questions += 1
-                hit = recall_hit(expected, [c.doc_id for c in found.ranked[:k]])
-                hits += bool(hit)
-                if not hit:
-                    misses.append(row.id)
-    requests = sum(transport_stats(m).requests for m in {settings.llm.small_model,
-                   settings.llm.large_model, settings.llm.judge_model,
-                   settings.llm.generation_model})  # fmt: skip
-    collections = sorted(stage.audience_collections.values())
-    return GateResult(hits, questions, sorted(set(leaks)), index_misses(collections), requests,
-                      misses)  # fmt: skip
+def report(check: RetrievalCheck, result: GateResult) -> None:
+    """Print one stage's numbers."""
+    print(
+        f"[{check.stage}] recall@5 {result.recall_hits}/{result.questions} "
+        f"(misses: {', '.join(result.misses) or 'none'}); leaks {len(result.leaks)}; "
+        f"stale_in_top5 {check.stale_questions}; duplicates_in_top5 "
+        f"{check.duplicate_questions}; index problems {len(result.index_misses)}; "
+        f"LLM requests {result.llm_requests}"
+    )
 
 
 def main() -> int:
-    """Run the gate, print the numbers, and fail if any check fails."""
+    """Run the gate for both stages, print the numbers, and fail if any check fails."""
     args = parse_args()
     start = time.perf_counter()
-    result = run_gate()
-    print(f"recall@5 {result.recall_hits}/{result.questions}; misses: {', '.join(result.misses)}")
-    print(f"retrieval leaks: {len(result.leaks)}; index problems: {len(result.index_misses)}; "
-          f"LLM requests: {result.llm_requests}; {time.perf_counter() - start:.0f} s")  # fmt: skip
-    path = get_settings().paths.resolve(BASELINE_FILE)
+    settings = get_settings()
+    found: list[str] = []
+    for name in (PRIMARY_STAGE, SECONDARY_STAGE):
+        check, result = run_stage(name)
+        report(check, result)
+        path = settings.paths.resolve(baseline_path(name))
+        if args.write_baseline == name:
+            record = {**baseline_record(result, NOTES[name]),
+                      "stale_questions": check.stale_questions,
+                      "duplicate_questions": check.duplicate_questions}  # fmt: skip
+            path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8", newline="\n")
+            print(f"Wrote {path}")
+            continue
+        if args.write_baseline:
+            continue
+        stage_problems = problems(result, load_baseline(path))
+        if name == PRIMARY_STAGE:
+            stage_problems += freshness_problems(check.stale, check.duplicates)
+        found += [f"[{name}] {p}" for p in stage_problems]
+    print(f"{time.perf_counter() - start:.0f} s")
     if args.write_baseline:
-        record = baseline_record(result, "v7, stored rewrites, tie-break on (Session 13)")
-        path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8", newline="\n")
-        print(f"Wrote {path}")
         return 0
-    found = problems(result, load_baseline(path))
     for problem in found:
         print(f"FAIL: {problem}")
     print("Retrieval gate passed." if not found else "Retrieval gate FAILED.")

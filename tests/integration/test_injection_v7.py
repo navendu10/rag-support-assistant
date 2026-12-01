@@ -17,7 +17,7 @@ from rag_assistant.graph.handoff import MemoryTicketStore
 from rag_assistant.pipeline import Pipeline
 from rag_assistant.schemas import User, load_users
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.llm]  # calls Groq: --run-llm
 
 
 @pytest.fixture(scope="module")

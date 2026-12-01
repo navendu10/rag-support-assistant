@@ -31,6 +31,14 @@ class Chunk:
     section: str = ""
     page: int | None = None
     trust: str = "store"  # Session 9: store or third_party (security/sanitize.py)
+    # Session 14 (freshness stages only; None elsewhere, so other stages store nothing new):
+    # the validity window as RFC 3339 timestamps, every document whose text this chunk is
+    # (canonical first), "doc_id=content_hash" for each, and the merge key.
+    valid_from: str | None = None
+    valid_until: str | None = None
+    sources: tuple[str, ...] | None = None
+    source_hashes: tuple[str, ...] | None = None
+    dedup_key: str | None = None
 
 
 def make_splitter(stage: StageConfig) -> RecursiveCharacterTextSplitter:

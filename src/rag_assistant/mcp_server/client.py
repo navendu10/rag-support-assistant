@@ -42,15 +42,19 @@ from typing import Any
 
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
+from langchain_mcp_adapters.interceptors import MCPToolCallRequest
 from langchain_mcp_adapters.tools import load_mcp_tools
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from openinference.instrumentation import get_attributes_from_context
+from opentelemetry import context as otel_context
 
 from rag_assistant.agent.knowledge import RetrievalContext
 from rag_assistant.agent.tickets import Draft
-from rag_assistant.agent.tools import APPROVAL_TOOL_SPECS, AgentSession, ToolCall
+from rag_assistant.agent.tools import AgentSession, ToolCall, result_attributes, tool_specs
 from rag_assistant.retrieval.vector import RetrievedChunk
 from rag_assistant.schemas import User
+from rag_assistant.tracing.spans import set_attributes, span, trace_meta
 
 KNOWLEDGE_TOOL = "search_knowledge_base"
 DRAFT_TOOL = "draft_ticket"
@@ -89,6 +93,38 @@ def stdio_opener(stage: str, audit_log: Path | None) -> SessionOpener:
     return opener
 
 
+async def in_context(ctx: otel_context.Context, coro: Any) -> Any:
+    """Await ``coro`` with the caller's trace context: the MCP calls run on a background
+    event loop thread, where the caller's current span would otherwise be lost."""
+    token = otel_context.attach(ctx)
+    try:
+        return await coro
+    finally:
+        otel_context.detach(token)
+
+
+def trace_interceptor(session: ClientSession) -> Callable[..., Any]:
+    """An adapter interceptor that sends the trace context in the request's ``_meta``.
+
+    langchain-mcp-adapters 0.3.2 doesn't pass ``_meta``, so when tracing is on the
+    interceptor makes the call itself (``ClientSession.call_tool(..., meta=...)``), and
+    the server continues the same trace. With tracing off it changes nothing.
+    """
+
+    async def intercept(request: MCPToolCallRequest, handler: Callable[..., Any]) -> Any:
+        meta = trace_meta(get_attributes_from_context_dict().get("session.id"))
+        if not meta:
+            return await handler(request)
+        return await session.call_tool(request.name, request.args, meta=meta)
+
+    return intercept
+
+
+def get_attributes_from_context_dict() -> dict:
+    """OpenInference's context attributes (session id, user id) as a dict."""
+    return dict(get_attributes_from_context())
+
+
 class MCPToolClient:
     """One open MCP session per user, on a background event loop."""
 
@@ -122,7 +158,9 @@ class MCPToolClient:
         """Open the session, load its tools, and keep it open until ``stop``."""
         try:
             async with self._opener(user) as session:
-                tools = await load_mcp_tools(session)
+                tools = await load_mcp_tools(
+                    session, tool_interceptors=[trace_interceptor(session)]
+                )
                 ready.set_result({t.name: t for t in tools})
                 await stop.wait()
         except BaseException as exc:  # noqa: BLE001 - reported to the waiting caller
@@ -156,7 +194,7 @@ class MCPToolClient:
         """Call ``name`` for ``user``: ``(the JSON text, the structured content)``."""
         tool = self.tools(user)[name]
         call = {"name": name, "args": args, "id": f"mcp-{time.time_ns()}", "type": "tool_call"}
-        message = self._run(tool.ainvoke(call))
+        message = self._run(in_context(otel_context.get_current(), tool.ainvoke(call)))
         assert isinstance(message, ToolMessage)
         content = message.content
         text = content if isinstance(content, str) else "".join(
@@ -228,13 +266,17 @@ def _keep_turn_state(
 def _remote_tool(client: MCPToolClient, session: AgentSession, tool: BaseTool) -> StructuredTool:
     """A synchronous tool for the graph that calls ``tool`` over MCP for ``session``."""
     name = tool.name
-    model = APPROVAL_TOOL_SPECS[name][0]
+    model = tool_specs(session)[name][0]
 
     def run(**kwargs: object) -> str:
         start = time.perf_counter()
         args = model.model_validate(kwargs).model_dump()
-        text, structured = client.call(session.user, name, args)
-        result = json.loads(text)
+        with span(
+            f"tool.{name}", "TOOL", **{"tool.name": name, "tool.args": args, "tool.via": "mcp"}
+        ) as sp:
+            text, structured = client.call(session.user, name, args)
+            result = json.loads(text)
+            set_attributes(sp, result_attributes(result))
         _keep_turn_state(session, name, result, structured)
         ms = round((time.perf_counter() - start) * 1000, 1)
         session.calls.append(ToolCall(name, args, result, ms))

@@ -7,6 +7,74 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Session 14: tracing and freshness (stage v11)
+
+#### Added
+
+- **Tracing to a local Arize Phoenix** (`tracing/`, `docs/tracing.md`):
+  - Off unless `TRACING=1` (or `phoenix.enabled`).
+  - Phoenix is an optional compose service (profile `tracing`, pinned `version-21.1.0`,
+    `127.0.0.1:6006` only, its telemetry off, data in the `phoenix_data` volume).
+  - OpenInference's LangChain/LangGraph instrumentation, plus our own spans for rewrite,
+    filters, freshness, search (alpha, top ids and scores), rerank, guard, every agent
+    tool call, the MCP server's calls and approval events.
+  - MCP calls carry the W3C trace context in `_meta`, through a tool interceptor, so the
+    server's spans join the agent's trace.
+  - Only local endpoints are accepted, and every span passes a redacting exporter (the
+    configured keys and key-like strings).
+- **Stage v11 = v10 + `freshness: true`,** with its own `Chunks_v11_*` collections:
+  - Ingestion writes `valid_from` and `valid_until` (DATE).
+  - The search keeps only documents in force on the reference date
+    (`retrieval/freshness.py`), inside the Weaviate query.
+  - The agent's knowledge tool takes an optional `as_of` (an order's date, clamped to the
+    reference date). This is on v11 only; v8–v10's tools are unchanged.
+- **Deduplication at ingestion** (`ingestion/freshness.py`): whitespace-normalised
+  identical chunks are stored once, listing every source. They merge only when region,
+  audience, trust level and dates also match. 176 → 160 chunks.
+- **Incremental re-ingestion:** `scripts/ingest.py --stage v11 --changed`
+  (`ingestion/incremental.py`). It compares content hashes, replaces only changed or
+  removed documents' chunks (and split twins), and runs the index self-check afterwards.
+- **Metadata:** `DocMetadata.superseded_by` and `content_hash` (`rag_assistant/content_hash.py`).
+  There's a new future policy, `returns-uk-2027` (+ print; opened audio 21 days,
+  effective 2027-01-01), and the chain 2025 → 2026 → 2027.
+- **`scripts/freshness_metrics.py`** (no LLM): v10 vs v11 recall@5, stale_in_top5 and
+  duplicates_in_top5, plus an incremental re-ingest trial on temporary collections
+  (`eval/incremental_check.py`) → `results/v11/freshness.md`.
+- `eval/retrieval_check.py`: the retrieval checks shared by the gate, the metrics and
+  `--changed`.
+- `results/v11/stale/`: the stale-tagged golden questions on v11 and on today's v10.
+- ADR 0011, a freshness section in `docs/failures/04-query-and-region.md`, and
+  `docs/tracing.md`.
+- 90 unit tests:
+  - date selection, boundaries, order dates and clamping;
+  - dedup (an internal and a public chunk never merge);
+  - the incremental planner (equal to a full ingest);
+  - tracing off by default, local-only endpoints, no keys in spans;
+  - one v10 approval turn traced over MCP.
+- Two integration tests: the incremental trial, and v11's top 5s.
+- **The `llm` test marker and `pytest --run-llm`** (`tests/conftest.py`). Tests that call
+  Groq (6 integration modules and 3 RBAC tests that rewrite questions) are skipped unless
+  requested, and with the flag they go through the LLM cache (skipped if it's off).
+  `tests/unit/test_llm_marker.py` checks every model-calling test module is marked.
+
+#### Changed
+
+- **The CI retrieval gate:** v11 is the primary stage (recall@5 against
+  `results/v11/retrieval_baseline.json`, stale_in_top5 = 0, duplicates_in_top5 = 0), and
+  v7 is the secondary check. CI ingests v11 and runs `ingest.py --changed`.
+  `--write-baseline` now names one stage.
+- **The vector-index self-check allows for identical twins** (equal vectors tie at
+  distance 0). The 2027 policy's shared sections made v7 report 6 false misses.
+- **The secret scan of generated data skips only the manifest's `content_hash` values.**
+- `RetrievedChunk.sources` (merged chunks) and `RetrievalContext.to_dict` are now
+  JSON-shaped.
+
+#### Fixed
+
+- **`valid_until` for documents with no successor is 2199-12-31.** Weaviate's DATE is
+  int64 nanoseconds and ends in 2262, so 9999-12-31 silently broke the filter (recall@5
+  6/45 until found).
+
 ### Session 13, Part B: calibrated judge, RAGAS and the final runs
 
 #### Added

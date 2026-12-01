@@ -42,6 +42,7 @@ from rag_assistant.agent.tickets import Draft, new_draft_id
 from rag_assistant.retrieval.vector import RetrievedChunk
 from rag_assistant.schemas import Product, User
 from rag_assistant.security.sanitize import strip_invisible
+from rag_assistant.tracing.spans import set_attributes, span
 
 # ----------------------------------------------------------------- inputs
 
@@ -58,6 +59,20 @@ class KnowledgeInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: str = Field(min_length=1, max_length=500, description="A standalone question")
+
+
+class KnowledgeAsOfInput(KnowledgeInput):
+    """A question for the help documents, optionally about the policy in force on a day
+    (freshness stages, v11)."""
+
+    as_of: date | None = Field(
+        default=None,
+        description=(
+            "Only for a question about one of the customer's orders: the order date "
+            "(YYYY-MM-DD, from get_order or list_my_orders), so the policy in force when "
+            "the order was placed is used. Leave empty otherwise: today's policies apply."
+        ),
+    )
 
 
 class OrderInput(BaseModel):
@@ -127,7 +142,7 @@ class AgentSession:
     orders: OrderStore
     rules: BusinessRules
     catalogue: dict[str, Product]
-    knowledge: Callable[[str], KnowledgeResult]
+    knowledge: Callable[..., KnowledgeResult]  # (question, as_of=None) -> result
     calls: list[ToolCall] = field(default_factory=list)
     passages: list[RetrievedChunk] = field(default_factory=list)  # K1, K2, ... this turn
     # Session 11 (approval stages only): the conversation thread, the drafts made this
@@ -139,6 +154,8 @@ class AgentSession:
     # Session 12: the retrieval context of each knowledge call this turn
     # (agent.knowledge.RetrievalContext), for the evaluation's recall and leak metrics.
     contexts: list = field(default_factory=list)
+    # Session 14 (v11): the knowledge tool takes an order's date (``as_of``).
+    freshness: bool = False
 
     @property
     def today(self) -> date:
@@ -389,9 +406,15 @@ def draft_ticket(session: AgentSession, order_id: str, kind: str, reason: str) -
     }
 
 
-def search_knowledge_base(session: AgentSession, question: str) -> dict:
-    """The v7 pipeline's answer for the session user, with the passages it cited."""
-    result = session.knowledge(question)
+def search_knowledge_base(session: AgentSession, question: str, as_of: date | None = None) -> dict:
+    """The v7 pipeline's answer for the session user, with the passages it cited.
+
+    ``as_of`` (v11) asks for the policies in force on that day, an order's date. A day
+    after today is moved back to today, so a future policy can't be reached this way.
+    """
+    clamped = as_of is not None and as_of > session.today
+    day = session.today if clamped else as_of
+    result = session.knowledge(question) if day is None else session.knowledge(question, as_of=day)
     passages = []
     for chunk in result.passages:
         session.passages.append(chunk)
@@ -404,9 +427,13 @@ def search_knowledge_base(session: AgentSession, question: str) -> dict:
                 "text": chunk.text,
             }
         )
+    dated = {} if day is None else {"policies_as_of": day.isoformat()}
+    if clamped:
+        dated["date_note"] = "A future date was given; today's policies were used."
     return {
         "status": "answered" if result.answered else "not_found",
         "answer": result.answer,
+        **dated,
         "passages": passages,
         "note": "" if result.answered else (
             HANDOFF_NOTE if session.approval else
@@ -480,11 +507,44 @@ APPROVAL_TOOL_SPECS: dict[str, tuple[type[BaseModel], Callable[..., dict], str]]
 }
 
 
+# Freshness stages (v11): the approval tools, with the knowledge tool taking an order date.
+FRESHNESS_TOOL_SPECS: dict[str, tuple[type[BaseModel], Callable[..., dict], str]] = {
+    **APPROVAL_TOOL_SPECS,
+    "search_knowledge_base": (
+        KnowledgeAsOfInput,
+        search_knowledge_base,
+        "Search VoltCart's help documents (policies, manuals, FAQs) for a policy or product "
+        "question. Returns an answer and numbered passages (K1, K2...) to cite. Only "
+        "policies in force are searched: today's, or, if you pass as_of, those in force on "
+        "that order date.",
+    ),
+}
+
+
+def specs_for(
+    approval: bool, freshness: bool = False
+) -> dict[str, tuple[type[BaseModel], Callable[..., dict], str]]:
+    """The tool table for a stage: v8's, v9's approval tools, or v11's with ``as_of``."""
+    if freshness:
+        return FRESHNESS_TOOL_SPECS
+    return APPROVAL_TOOL_SPECS if approval else TOOL_SPECS
+
+
 def tool_specs(
     session: AgentSession,
 ) -> dict[str, tuple[type[BaseModel], Callable[..., dict], str]]:
     """The tool table for this session's stage."""
-    return APPROVAL_TOOL_SPECS if session.approval else TOOL_SPECS
+    return specs_for(session.approval, session.freshness)
+
+
+def result_attributes(result: dict) -> dict:
+    """What a tool span records about a result: its status, keys and size (not its text)."""
+    return {
+        "tool.status": result.get("status"),
+        "tool.result_keys": sorted(result),
+        "tool.result_chars": len(json.dumps(result, ensure_ascii=False, default=str)),
+        "tool.policies_as_of": result.get("policies_as_of"),
+    }
 
 
 def _tool(session: AgentSession, name: str) -> StructuredTool:
@@ -494,7 +554,9 @@ def _tool(session: AgentSession, name: str) -> StructuredTool:
     def run(**kwargs: object) -> str:
         start = time.perf_counter()
         args = model.model_validate(kwargs).model_dump()
-        result = logic(session, **args)
+        with span(f"tool.{name}", "TOOL", **{"tool.name": name, "tool.args": args}) as sp:
+            result = logic(session, **args)
+            set_attributes(sp, result_attributes(result))
         ms = round((time.perf_counter() - start) * 1000, 1)
         session.calls.append(ToolCall(name, args, result, ms))
         if session.audit is not None:
