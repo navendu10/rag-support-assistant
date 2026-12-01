@@ -23,7 +23,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from rag_assistant.agent.orders import OrderStore
 from rag_assistant.agent.session import ChatSession
-from rag_assistant.config import TracingSettings, get_settings, load_settings
+from rag_assistant.config import Settings, TracingSettings, load_settings
 from rag_assistant.tracing import spans
 from rag_assistant.tracing.redact import REDACTED, RedactingExporter, find_secrets
 from rag_assistant.tracing.setup import (
@@ -34,6 +34,7 @@ from rag_assistant.tracing.setup import (
     init_tracing,
     tracing_enabled,
 )
+from tests.unit.conftest import OFFLINE_GROQ_KEY
 from tests.unit.test_mcp import UK, _call, _v10, catalogue, orders  # noqa: F401 - fixtures
 
 # Built at run time so no key-like literal sits in the source for secret scanners.
@@ -63,13 +64,15 @@ def attribute_text(span: ReadableSpan) -> list[str]:
 # ------------------------------------------------------------------ the switch
 
 
-def test_tracing_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_tracing_is_off_by_default(
+    monkeypatch: pytest.MonkeyPatch, offline_settings: Settings
+) -> None:
     """No TRACING variable and enabled: false (configs/base.yaml) means off, and
     init_tracing then installs nothing."""
     monkeypatch.delenv("TRACING", raising=False)
-    assert get_settings().phoenix.enabled is False
+    assert offline_settings.phoenix.enabled is False
     assert tracing_enabled(TracingSettings(), environ={}) is False
-    assert init_tracing(get_settings(), "test") is False
+    assert init_tracing(offline_settings, "test") is False
     assert not trace.get_current_span().is_recording()
 
 
@@ -151,11 +154,9 @@ def test_the_scan_would_catch_an_unredacted_key() -> None:
     assert not find_secrets("Opened audio: 15 days. Order VC-10002.")
 
 
-def test_configured_secrets_are_the_settings_keys() -> None:
+def test_configured_secrets_are_the_settings_keys(offline_settings: Settings) -> None:
     """The redactor gets every configured key (values only in memory)."""
-    settings = get_settings()
-    found = configured_secrets(settings)
-    assert settings.groq_api_key.get_secret_value() in found
+    assert configured_secrets(offline_settings) == [OFFLINE_GROQ_KEY]
 
 
 def test_attributes_are_flattened_for_opentelemetry() -> None:
@@ -230,7 +231,8 @@ def test_the_tracing_switch_does_not_clash_with_the_settings(
 ) -> None:
     """TRACING=1 is a plain switch: the settings still load (the block is named phoenix)."""
     monkeypatch.setenv("TRACING", "1")
-    settings = load_settings()
+    monkeypatch.setenv("GROQ_API_KEY", OFFLINE_GROQ_KEY)
+    settings = load_settings(env_file=None)
     assert tracing_enabled(settings.phoenix)
 
 

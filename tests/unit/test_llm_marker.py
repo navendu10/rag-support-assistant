@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from rag_assistant.config import Settings
 from tests.conftest import RUN_LLM, llm_skip_reason
 
 TESTS = Path(__file__).resolve().parents[1]
@@ -31,16 +32,24 @@ def test_llm_tests_are_skipped_without_the_flag() -> None:
     assert reason is not None and RUN_LLM in reason
 
 
-def test_llm_tests_run_with_the_flag_and_the_cache_on() -> None:
+def test_llm_tests_run_with_the_flag_and_the_cache_on(
+    monkeypatch: pytest.MonkeyPatch, offline_settings: Settings
+) -> None:
     """--run-llm with cache.enabled (the default): they run, through the cache."""
+    import rag_assistant.config as config
+
+    assert offline_settings.cache.enabled
+    monkeypatch.setattr(config, "get_settings", lambda: offline_settings)
     assert llm_skip_reason(_config(True)) is None  # type: ignore[arg-type]
 
 
-def test_llm_tests_never_run_uncached(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_llm_tests_never_run_uncached(
+    monkeypatch: pytest.MonkeyPatch, offline_settings: Settings
+) -> None:
     """With the cache switched off they are skipped, even with --run-llm."""
     import rag_assistant.config as config
 
-    settings = config.get_settings()
+    settings = offline_settings
     off = settings.model_copy(
         update={"cache": settings.cache.model_copy(update={"enabled": False})}
     )

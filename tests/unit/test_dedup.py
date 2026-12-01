@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from rag_assistant.config import get_settings, load_stage
+from rag_assistant.config import Settings, load_stage
 from rag_assistant.ingestion.chunker import Chunk
 from rag_assistant.ingestion.freshness import annotate, dedupe, normalise
 from rag_assistant.ingestion.pipeline import prepare_chunks
@@ -114,9 +114,11 @@ def test_dedupe_needs_annotated_chunks() -> None:
         dedupe([chunk("doc")])
 
 
-def test_v11_chunk_counts_on_the_generated_data(generated_dir: Path) -> None:
+def test_v11_chunk_counts_on_the_generated_data(
+    generated_dir: Path, offline_settings: Settings
+) -> None:
     """The real knowledge base: 176 chunks in, 16 removed (13 byte-identical)."""
-    settings = get_settings()
+    settings = offline_settings
     paths = settings.paths.model_copy(update={"generated_dir": generated_dir})
     result = prepare_chunks(load_stage("v11"), settings.model_copy(update={"paths": paths}))
     stats = result.dedup
