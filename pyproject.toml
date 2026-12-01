@@ -36,4 +36,5 @@ addopts = "-ra -m 'not integration'"
 markers = [
     "integration: needs Weaviate and/or Groq (deselect with -m 'not integration')",
     "security: access-control tests against Weaviate with RBAC (run: pytest -m security)",
+    "llm: calls Groq (through the LLM cache); skipped unless pytest --run-llm (tests/conftest.py)",
 ]

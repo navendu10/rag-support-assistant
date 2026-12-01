@@ -52,6 +52,7 @@ from typing import Annotated, Any, BinaryIO
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.utilities.func_metadata import ArgModelBase
 from mcp.types import CallToolResult, TextContent
+from openinference.instrumentation import using_session
 from pydantic import BaseModel, create_model
 
 from rag_assistant.agent.audit import AuditLog, FileAudit, tool_fields
@@ -59,11 +60,13 @@ from rag_assistant.agent.knowledge import RetrievalContext, make_knowledge
 from rag_assistant.agent.orders import OrderStore
 from rag_assistant.agent.rules import BusinessRules, load_business_rules
 from rag_assistant.agent.tools import (
-    APPROVAL_TOOL_SPECS,
     AgentSession,
     KnowledgeResult,
+    specs_for,
 )
 from rag_assistant.schemas import Product, User, load_catalogue, load_users
+from rag_assistant.tracing.setup import flush_tracing
+from rag_assistant.tracing.spans import continued, span
 
 SERVER_NAME = "voltcart-support"
 USER_ENV_VAR = "VOLTCART_MCP_USER"
@@ -72,7 +75,7 @@ DRAFT_TOOL = "draft_ticket"
 EXTERNAL_DRAFT_NOTE = "This draft can't be submitted from here; use the support chat."
 logger = logging.getLogger(__name__)
 
-KnowledgeFactory = Callable[[User, list[RetrievalContext]], Callable[[str], KnowledgeResult]]
+KnowledgeFactory = Callable[[User, list[RetrievalContext]], Callable[..., KnowledgeResult]]
 
 
 @dataclass
@@ -88,6 +91,12 @@ class Backend:
     external: bool = True  # drafts carry EXTERNAL_DRAFT_NOTE
     session_id: str = field(default_factory=lambda: f"mcp-{uuid.uuid4().hex[:12]}")
     closers: list[Callable[[], None]] = field(default_factory=list)  # run on shutdown
+    freshness: bool = False  # v11: the knowledge tool takes an order date (as_of)
+
+    @property
+    def specs(self) -> dict:
+        """This server's tool table: v9's six tools (v11: the knowledge tool takes as_of)."""
+        return specs_for(approval=True, freshness=self.freshness)
 
     def close(self) -> None:
         """Release the knowledge pipeline (Weaviate clients) and the order database."""
@@ -95,9 +104,35 @@ class Backend:
             close()
         self.orders.close()
 
-    def call(self, name: str, arguments: dict[str, Any]) -> CallToolResult:
-        """Validate ``arguments`` with the tool's model, run the tool, return text and data."""
-        model, logic, _description = APPROVAL_TOOL_SPECS[name]
+    def call(
+        self, name: str, arguments: dict[str, Any], meta: dict[str, Any] | None = None
+    ) -> CallToolResult:
+        """Validate ``arguments`` with the tool's model, run the tool, return text and data.
+
+        ``meta`` is the request's ``_meta``: with tracing on, the client's trace context,
+        so this call's spans join the agent's trace (``tracing/spans.py``).
+        """
+        session_id = str((meta or {}).get("session_id") or self.session_id)
+        attributes = {
+            "tool.name": name,
+            "mcp.server": SERVER_NAME,
+            "mcp.request_id": f"req-{uuid.uuid4().hex[:12]}",
+            "mcp.server_session": self.session_id,
+            "user.id": self.user.user_id,
+        }
+        try:
+            with (
+                continued(meta),
+                using_session(session_id),
+                span(f"mcp.{name}", "TOOL", **attributes),
+            ):
+                return self._call(name, arguments)
+        finally:
+            flush_tracing()  # this process may be stopped before the next batch export
+
+    def _call(self, name: str, arguments: dict[str, Any]) -> CallToolResult:
+        """``call`` inside its span."""
+        model, logic, _description = self.specs[name]
         args = model.model_validate(arguments).model_dump()
         contexts: list[RetrievalContext] = []
         session = AgentSession(
@@ -105,9 +140,10 @@ class Backend:
             self.orders,
             self.rules,
             self.catalogue,
-            lambda q: self.knowledge_factory(self.user, contexts)(q),
+            lambda q, **kw: self.knowledge_factory(self.user, contexts)(q, **kw),
             approval=True,
             thread_id=self.session_id,
+            freshness=self.freshness,
         )
         start = time.perf_counter()
         result = logic(session, **args)
@@ -148,19 +184,30 @@ def build_server(backend: Backend) -> FastMCP:
     Both use FastMCP's tool manager, so ``mcp`` is pinned exactly (ADR 0010).
     """
     server = FastMCP(SERVER_NAME, log_level="WARNING")
-    for name, (model, _logic, description) in APPROVAL_TOOL_SPECS.items():
-        tool = _wrapper(backend, name, model)
+    for name, (model, _logic, description) in backend.specs.items():
+        tool = _wrapper(backend, name, model, server)
         added = server._tool_manager.add_tool(tool, name=name, description=description)  # noqa: SLF001
         added.parameters = model.model_json_schema()
         added.fn_metadata.arg_model = _strict_args(name, model)
     return server
 
 
-def _wrapper(backend: Backend, name: str, model: type[BaseModel]) -> Callable[..., CallToolResult]:
+def request_meta(server: FastMCP) -> dict[str, Any] | None:
+    """The current request's ``_meta`` (the client's trace context), if it sent one."""
+    try:
+        meta = server.get_context().request_context.meta
+    except (LookupError, ValueError):
+        return None
+    return None if meta is None else meta.model_dump()
+
+
+def _wrapper(
+    backend: Backend, name: str, model: type[BaseModel], server: FastMCP
+) -> Callable[..., CallToolResult]:
     """The function FastMCP registers for ``name``: its signature is the model's fields."""
 
     def tool(**arguments: Any) -> CallToolResult:
-        return backend.call(name, arguments)
+        return backend.call(name, arguments, request_meta(server))
 
     params = [
         inspect.Parameter(
@@ -212,14 +259,16 @@ def backend_from_settings(args: argparse.Namespace) -> Backend:
     from rag_assistant.config import get_settings, load_stage
     from rag_assistant.graph.handoff import MemoryTicketStore
     from rag_assistant.pipeline import Pipeline
+    from rag_assistant.tracing.setup import init_tracing
 
     settings = get_settings()
+    init_tracing(settings, "mcp_server")  # TRACING is inherited from the agent
     user = resolve_user(args.user, settings.paths.resolve(settings.paths.users_file))
     stage = load_stage(args.stage)
     generated = settings.paths.resolve(settings.paths.generated_dir)
     pipelines: list[Pipeline] = []
 
-    def knowledge(u: User, sink: list[RetrievalContext]) -> Callable[[str], KnowledgeResult]:
+    def knowledge(u: User, sink: list[RetrievalContext]) -> Callable[..., KnowledgeResult]:
         if not pipelines:  # the v7 pipeline (Weaviate, models) is built on first use
             pipelines.append(Pipeline.from_stage(stage, settings, MemoryTicketStore()))
         return make_knowledge(pipelines[0], u, sink)
@@ -234,6 +283,7 @@ def backend_from_settings(args: argparse.Namespace) -> Backend:
         audit=FileAudit(audit_path),
         external=args.client == "external",
         closers=[lambda: [p.close() for p in pipelines]],
+        freshness=stage.freshness,
     )
 
 

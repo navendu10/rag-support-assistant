@@ -11,6 +11,10 @@ nothing calls Groq. The gate fails when:
 - a chunk can't find itself by its own vector (a broken vector index: Session 13 found 39
   of 156 v7 chunks missing from it after a Weaviate restart);
 - any HTTP request was made to the LLM provider.
+
+Session 14: **v11 is the primary gated stage** (recall@5 against its own baseline,
+``results/v11/retrieval_baseline.json``, plus ``stale_in_top5 = 0`` and
+``duplicates_in_top5 = 0``), and v7 stays as the secondary check.
 """
 
 from __future__ import annotations
@@ -21,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 BASELINE_FILE = Path("results/v7/retrieval_baseline.json")
+PRIMARY_STAGE = "v11"  # Session 14: the gate's main stage; v7 is the secondary check
+SECONDARY_STAGE = "v7"
 TOLERANCE = 2  # questions of recall@5 the gate allows below the baseline
 
 
@@ -53,6 +59,19 @@ def problems(result: GateResult, baseline: dict, tolerance: int = TOLERANCE) -> 
     found += [f"broken vector index: {miss}" for miss in result.index_misses]
     if result.llm_requests:
         found.append(f"{result.llm_requests} LLM requests were made (the gate must make none)")
+    return found
+
+
+def baseline_path(stage: str) -> Path:
+    """The committed baseline for ``stage`` (relative to the project root)."""
+    return Path(f"results/{stage}/retrieval_baseline.json")
+
+
+def freshness_problems(stale: Sequence[str], duplicates: Sequence[str]) -> list[str]:
+    """Why a freshness stage fails: any stale or future chunk, or any repeated text, in a
+    top 5 (Session 14). Each entry is one chunk, "gid: detail"."""
+    found = [f"stale chunk in top 5: {s}" for s in stale]
+    found += [f"duplicate chunk in top 5: {d}" for d in duplicates]
     return found
 
 

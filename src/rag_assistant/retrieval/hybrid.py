@@ -29,6 +29,7 @@ from rag_assistant.embeddings import Embedder
 from rag_assistant.retrieval.codes import CodeDetector
 from rag_assistant.retrieval.ordering import order_chunks, search_limit
 from rag_assistant.retrieval.vector import RetrievedChunk, to_chunk
+from rag_assistant.tracing.spans import retrieved, span
 
 FUSION = {"relative_score": HybridFusion.RELATIVE_SCORE, "ranked": HybridFusion.RANKED}
 
@@ -128,13 +129,27 @@ class HybridRetriever:
             filters: a Weaviate filter applied before ranking (the region filter).
         """
         plan = plan_query(query, self._cfg, self._detector, extra_codes)
-        return hybrid_search(
-            self._collection,
-            plan.keywords,
-            self._embedder.embed_one(query),
-            plan.alpha,
-            self._cfg.fusion,
-            self._cfg.query_properties,
-            k,
-            filters,
-        )
+        with span(
+            "hybrid_search",
+            "RETRIEVER",
+            **{
+                "input.value": plan.keywords,
+                "hybrid.alpha": plan.alpha,
+                "hybrid.codes": list(plan.codes),
+                "hybrid.fusion": self._cfg.fusion,
+                "hybrid.collection": getattr(self._collection, "name", None),
+                "hybrid.k": k,
+            },
+        ) as sp:
+            found = hybrid_search(
+                self._collection,
+                plan.keywords,
+                self._embedder.embed_one(query),
+                plan.alpha,
+                self._cfg.fusion,
+                self._cfg.query_properties,
+                k,
+                filters,
+            )
+            retrieved(sp, "retrieval.documents", found)
+        return found

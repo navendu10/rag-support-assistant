@@ -120,3 +120,12 @@ injection:
     - our warranty
     - voltcart guarantee
   max_generations: 3   # answer generations per question, across every retry
+
+# Tracing (Session 14): spans to a local Arize Phoenix. Off unless enabled here or
+# TRACING=1; start Phoenix with `docker compose --profile tracing up -d` (docs/tracing.md).
+# Only local endpoints are accepted: traces never leave this machine. (Named phoenix, not
+# tracing, so the TRACING environment variable stays a plain on/off switch.)
+phoenix:
+  enabled: false
+  endpoint: http://localhost:6006/v1/traces
+  project: voltcart

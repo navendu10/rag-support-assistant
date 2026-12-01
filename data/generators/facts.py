@@ -29,6 +29,10 @@ class ReturnRules:
 
 RETURNS_UK_CURRENT = ReturnRules("UK", 30, 15, 30, None, False)
 RETURNS_UK_2025 = ReturnRules("UK", 30, 14, 30, None, False)
+# Session 14: a policy published early, not yet in force on the reference date
+# (2026-11-01). Only opened audio changes (15 -> 21 days), so a stale or future answer is
+# easy to spot.
+RETURNS_UK_2027 = ReturnRules("UK", 30, 21, 30, None, False)
 RETURNS_IN = ReturnRules("IN", 7, 7, 7, None, True)
 RETURNS_US = ReturnRules("US", 30, 15, 15, "10% restocking fee", False)
 

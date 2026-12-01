@@ -16,7 +16,7 @@ from rag_assistant.config import Settings, load_settings
 from rag_assistant.eval.metrics import normalise_for_match
 from rag_assistant.schemas import User, load_users
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.llm]  # calls Groq: --run-llm
 TICKETS = Path(__file__).resolve().parents[2] / "data" / "tickets"
 
 

@@ -1,0 +1,12 @@
+{
+  "recall_hits": 43,
+  "questions": 45,
+  "leaks": 0,
+  "misses": [
+    "g009",
+    "g049"
+  ],
+  "note": "v11 (freshness: in force only, deduplicated), v7's stored rewrites (Session 14)",
+  "stale_questions": 0,
+  "duplicate_questions": 0
+}

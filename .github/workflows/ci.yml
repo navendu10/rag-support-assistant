@@ -38,11 +38,13 @@ jobs:
         run: pytest tests/unit
 
   # Session 13: retrieval regressions and leaks, with no LLM and no Groq key. A fresh
-  # Weaviate (the repo's docker-compose.yml) gets the generated data ingested as v7; every
-  # golden question is searched with v7's stored rewrite as its user. Fails if recall@5
-  # drops more than 2 below results/v7/retrieval_baseline.json, if any internal chunk
-  # reaches a customer, if a chunk is missing from the vector index, or if any LLM request
-  # is made. The admin key below only protects this job's throwaway container.
+  # Weaviate (the repo's docker-compose.yml) gets the generated data ingested as v11 (the
+  # primary gated stage, Session 14) and v7 (the secondary check); every golden question
+  # is searched with v7's stored rewrite as its user. Fails if recall@5 drops more than 2
+  # below results/<stage>/retrieval_baseline.json, if v11's top 5 holds any stale, future
+  # or duplicate chunk, if any internal chunk reaches a customer, if a chunk is missing
+  # from the vector index (also after an incremental re-ingest), or if any LLM request is
+  # made. The admin key below only protects this job's throwaway container.
   retrieval-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -69,7 +71,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .fastembed_cache
-          key: fastembed-${{ hashFiles('configs/base.yaml', 'configs/stages/v7.yaml') }}
+          key: fastembed-${{ hashFiles('configs/base.yaml', 'configs/stages/v7.yaml', 'configs/stages/v11.yaml') }}
 
       - name: Start Weaviate
         run: |
@@ -84,8 +86,13 @@ jobs:
       - name: Generate the dummy data
         run: python scripts/generate_data.py
 
-      - name: Ingest v7 (FastEmbed vectors)
-        run: python scripts/ingest.py --stage v7
+      - name: Ingest v7 and v11 (FastEmbed vectors)
+        run: |
+          python scripts/ingest.py --stage v7
+          python scripts/ingest.py --stage v11
+
+      - name: Incremental re-ingest of v11 (nothing changed) and the index self-check
+        run: python scripts/ingest.py --stage v11 --changed
 
       - name: Create the roles and database users
         run: |

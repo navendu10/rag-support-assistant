@@ -946,12 +946,133 @@ needs no LLM. Groq use kept low.
   below as Session 15's first item.
 - Re-judge the remaining stages if their correctness is ever compared directly.
 
+## Session 14: Tracing and freshness, stage v11 (2026-11-30)
+
+**Goal:**
+
+- Trace every step of a question in a local Arize Phoenix.
+- Fix stale and future policies (the Session 6 follow-up: g016 and g017 kept the outdated
+  2025 UK policy) and HTML/print twins taking two top-5 slots (the Session 11 follow-up),
+  as stage v11 = v10 + `freshness: true`.
+- Add incremental re-ingestion.
+
+**Built:**
+
+- **Tracing** (`tracing/`, `docs/tracing.md`):
+  - Phoenix is an optional compose service: profile `tracing`, pinned `version-21.1.0`,
+    `127.0.0.1:6006`, its telemetry off. It's switched on by `TRACING=1`.
+  - OpenInference instruments LangChain and LangGraph. Our own spans cover rewrite,
+    filters, freshness, search (alpha, ids, scores), rerank, guard, tool calls, MCP
+    server calls and approval events.
+  - The MCP trace context travels in `_meta`, through a tool interceptor.
+  - Only local endpoints are accepted, and a redacting exporter keeps keys out of spans.
+- **Freshness:**
+  - Generators set `superseded_by` and `content_hash`.
+  - There's a new `returns-uk-2027` (opened audio 21 days, effective 2027-01-01).
+  - Ingestion writes `valid_from` and `valid_until`, and the search keeps
+    `valid_from <= D < valid_until` inside the Weaviate query.
+  - `D` is the reference date, or an order's date via the knowledge tool's `as_of`
+    (v11 only, clamped to the reference date).
+- **Dedup:** whitespace-normalised identical chunks are stored once, listing every source.
+  They merge only when region, audience, trust and dates also match.
+- **`scripts/ingest.py --stage v11 --changed`:** a pure planner, then the index self-check.
+- **Measurement and gate:**
+  - `scripts/freshness_metrics.py` and `eval/retrieval_check.py` measure without an LLM,
+    and `eval/incremental_check.py` runs the incremental trial.
+  - The CI gate's primary stage is now v11; v7 is the secondary check.
+- **90 unit tests,** 2 integration tests, and ADR 0011.
+
+**Results:**
+
+- **No LLM, v10 → v11** (every golden question, v7's stored rewrites):
+  - recall@5 43/45 → 43/45;
+  - stale_in_top5 9/50 → **0/50** (23 stale chunks, 16 of them the 2027 policy → 0);
+  - duplicates_in_top5 14/50 → **0/50**;
+  - chunks 176 → **160**: 16 merged, of which 13 are byte-identical and 3 differ only in
+    table spacing.
+  - **Some print copies still don't merge,** because of PDF formatting: each policy's
+    first chunk (the PDF reader makes "Effective date" a heading) and India's print table
+    (its header repeats after a page break).
+  - duplicates_in_top5 is 0 because it counts identical text only, and these pairs
+    differ slightly. They still share a top 5: in **6 of 50 questions** (g003, g013,
+    g014, g015, g020, g025) v11's top 5 holds a chunk and its unmerged print copy
+    (India's chunk 1, or a policy's chunk 0). Checked with no LLM, on 2026-12-01.
+- **Incremental re-ingest** (one row of `returns-us-2026` changed, on temporary
+  collections):
+  - only it and its print twin were re-chunked;
+  - 6 deleted, 7 inserted, 154 untouched (same ids);
+  - the index check passed;
+  - changing it back restored the original chunks.
+- **With the model,** stale-tagged golden questions only:
+  - g016: v10 today says **21 days** (the 2027 policy); v11 says 15 (correct).
+  - g017: correct on both, through the order tools. On v11 this is after one rewording
+    of the `as_of` prompt note, which was **adjusted against this golden question**.
+    So g017 on v11 is a check, not a measurement.
+- **The CI gate passes:** v11 43/45 with 0 stale and 0 duplicates, and v7 43/45 (baseline
+  unchanged).
+- **Groq:** 34 calls.
+  - 24 for the runs: 2 v10 asks, 4 v11 asks, two v11 stale runs (7 + 8), one v10 stale
+    run (3).
+  - 10 from `pytest -m security`'s rewrites, which weren't cached.
+
+**Found and fixed during the session:**
+
+- **`valid_until` 9999-12-31 broke the filter.** Weaviate's DATE is int64 nanoseconds, and
+  ends in 2262. v11 recall was 6/45 until this was found; forever is now 2199-12-31, with
+  a test.
+- **The 2027 policy's sections are byte-identical to 2026's,** so v7 holds up to four equal
+  vectors. The index self-check (limit 3) reported 6 false misses. It now allows for
+  twins.
+- **Phoenix 21 turns login on when it listens beyond loopback** (as it does in a
+  container), so every export got 401. `PHOENIX_ENABLE_AUTH: "false"`, safe because the
+  port is published on 127.0.0.1 only.
+- **A settings field named `tracing` made `TRACING=1` fail validation.** The block is now
+  `phoenix:`.
+- **A cached, fast agent turn lost the MCP server's spans,** because the process was
+  stopped before its batch export. The server now flushes after each call.
+- **OpenInference logged a traceback for our int `generations` counter.** A narrow log
+  filter drops only that record.
+- **Two flagged listings are never stored,** so they looked "added" on every `--changed`
+  run. They're now reported as `screened_out`.
+- **The first prompt note about `as_of` made the agent ask for an order id on g017.**
+  Reworded once; then correct.
+- **`pytest -m security` called Groq** (10 uncached rewrites). Tests that call the model
+  are now marked `llm` and skipped unless `pytest --run-llm`; with the flag they go
+  through the LLM cache, and are skipped if the cache is off. A plain `pytest`,
+  `-m integration` and `-m security` made no model calls afterwards (the cache stayed at
+  4,367 rows). A unit test checks that every test module calling a model is marked.
+- **The data-secret scan flagged the manifest's SHA-256 hashes.** Only `content_hash` values
+  are exempt, with a test that other secrets are still found.
+- **Regenerating the data stopped halfway.** `orders.db` was held open by the editor's MCP
+  server. The server was stopped, and the data regenerated.
+
+**Decisions:**
+
+- The 2027 policy enters the shared knowledge base. v7's recall@5 didn't move (43/45), so
+  its baseline was kept.
+- v11 is the primary gated stage; v7 is the secondary check.
+- g110 (held-out) stays untouched. The order-date path is tested with unit tests and dev
+  cases; there's no v11 held-out run now.
+- Dedup uses whitespace-normalised text, and reports exact and normalised counts.
+- Plain OpenTelemetry with the OTLP/HTTP exporter, not `arize-phoenix-otel`: fewer
+  dependencies, and direct control of the endpoint.
+
+**Follow-ups:**
+
+- Each policy's first chunk, and India's print table, still differ from their Markdown
+  twins (parser differences), so they aren't merged.
+- The assistant can't announce a coming policy change, because the 2027 policy is
+  invisible until 2027-01-01.
+- The model-calling security and integration tests could use stored rewrites, as the gate
+  does, so that even `--run-llm` needs no model.
+- In traces, pipeline spans sit beside LangGraph's node spans, not inside them.
+
 ## Planned: Session 15 (caching and model routing)
 
-1. **Route knowledge questions to the v7 pipeline.** On knowledge questions the v10
-   agent trails v7 (golden 70% vs 82%, held-out 56% vs 76%, held-out recall@5 68% vs
-   91%), because it sometimes answers without searching.
-   - A router sends policy, product and FAQ questions straight to the v7 pipeline.
+1. **Route knowledge questions to the v7 pipeline** (with v11's freshness, since Session
+   14). On knowledge questions the v10 agent trails v7 (golden 70% vs 82%, held-out 56%
+   vs 76%, held-out recall@5 68% vs 91%), because it sometimes answers without searching.
+   - A router sends policy, product and FAQ questions straight to the pipeline.
    - The agent handles only orders and actions: order lookup, warranty and return
      checks, and tickets.
    - Measure it on the golden set, the scenarios and the red team. The held-out set

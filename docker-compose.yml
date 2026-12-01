@@ -40,5 +40,27 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Session 14: Arize Phoenix, the local trace viewer. Optional: it starts only with
+  #   docker compose --profile tracing up -d
+  # and the app sends traces only when TRACING=1 (docs/tracing.md). The UI and the
+  # OTLP/HTTP collector (/v1/traces) share port 6006, bound to this machine only.
+  # Phoenix's own usage telemetry is off; traces stay in the phoenix_data volume.
+  phoenix:
+    image: arizephoenix/phoenix:version-21.1.0
+    profiles: ["tracing"]
+    ports:
+      - "127.0.0.1:6006:6006"
+    environment:
+      PHOENIX_TELEMETRY_ENABLED: "false"
+      PHOENIX_WORKING_DIR: /mnt/data
+      # Phoenix turns login on when it listens beyond loopback, as it does inside the
+      # container; the port is published on 127.0.0.1 only, so this machine is the only
+      # client and login is off.
+      PHOENIX_ENABLE_AUTH: "false"
+    volumes:
+      - phoenix_data:/mnt/data
+    restart: unless-stopped
+
 volumes:
   weaviate_data:
+  phoenix_data:

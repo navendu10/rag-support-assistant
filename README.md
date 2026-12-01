@@ -43,6 +43,9 @@ python scripts/ask.py --stage v0 --user cust_uk_01 "Can I return opened headphon
 python scripts/chat.py --stage v4 --user cust_uk_01   # chat with history; shows each rewrite
 python scripts/evaluate.py --stage v0   # ~5 min uncached (Groq free-tier limits)
 pytest
+# Optional (Session 14): trace a question in a local Arize Phoenix (http://localhost:6006)
+docker compose --profile tracing up -d
+$env:TRACING = "1"; python scripts/ask.py --stage v11 --user cust_uk_01 "Can I return opened headphones?"
 ```
 
 Full details and troubleshooting: [docs/setup.md](docs/setup.md).
@@ -220,6 +223,38 @@ internal access; lower is better for leaks, injection failures and rewrite fallb
 Retrieval and answer leaks count customers only. v0-v4 are read with the Weaviate admin key,
 because they are the insecure "before" state (see [docs/security.md](docs/security.md)).
 
+### Freshness and tracing (Session 14, stage v11)
+
+v11 is v10 plus `freshness: true`:
+
+- **Documents in force only.** The search keeps only documents in force on the reference
+  date, or on an order's date, which the agent can pass as `as_of`. It's a Weaviate date
+  filter beside the region filter, so the superseded 2025 UK policy and the
+  not-yet-in-force 2027 one never reach ranking.
+- **Identical chunks are stored once,** each listing all its source documents.
+- **`scripts/ingest.py --stage v11 --changed`** re-ingests only the documents whose content
+  hash changed.
+
+See [ADR 0011](docs/adr/0011-freshness-and-dedup.md) and
+[failure 04's freshness section](docs/failures/04-query-and-region.md#freshness-session-14-stage-v11).
+
+| No LLM, every golden question (v7's stored rewrites) | v10 | v11 |
+|---|---|---|
+| Recall@5 | 43/45 | 43/45 |
+| Questions with a stale or future chunk in the top 5 | 9/50 | **0/50** |
+| Questions with the same text twice in the top 5 | 14/50 | **0/50** (6/50 still hold a near-identical print copy that didn't merge) |
+| Chunks stored | 176 | **160** |
+| Incremental re-ingest (one policy changed) | - | 6 deleted, 7 inserted, 154 untouched, index check passed |
+
+- **With the model:** on today's knowledge base, v10 tells a UK customer that opened
+  earbuds have **21 days** (g016, from the 2027 policy). v11 says 15. Both stale golden
+  questions are correct on v11.
+- **Tracing:** every step (rewrite, filters, search scores, rerank, guard, each tool call,
+  the MCP server's work, approval) can be traced to a local Arize Phoenix with
+  `TRACING=1`. Traces stay on this machine and no span holds a key. See
+  [docs/tracing.md](docs/tracing.md), which walks through the same question before and
+  after freshness.
+
 ## Session status
 
 | # | Session | Status |
@@ -238,7 +273,7 @@ because they are the insecure "before" state (see [docs/security.md](docs/securi
 | 11 | Guardrails: human approval for write actions (stage v9) | ✅ Done |
 | 12 | MCP server for the agent's tools (stage v10) | ✅ Done |
 | 13 | Evaluation: tie-break, held-out set, calibrated judge, RAGAS, CI retrieval gate | ✅ Done |
-| 14 | Tracing and freshness (`effective_date`, stale documents) | ⏳ Planned |
+| 14 | Tracing (local Arize Phoenix) and freshness: documents in force only, deduplicated chunks, incremental ingest (stage v11) | ✅ Done |
 | 15 | Caching and model routing | ⏳ Planned |
 | 16 | FastAPI service, Streamlit UI and docs | ⏳ Planned |
 

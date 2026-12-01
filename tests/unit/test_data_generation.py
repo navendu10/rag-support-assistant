@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 from pypdf import PdfReader
 
-from generators.build import build_all
+from generators.build import build_all, check_successors
 from generators.common import read_metadata
 from generators.returns import CATEGORIES
+from rag_assistant.content_hash import file_hash
 from rag_assistant.schemas import DocMetadata, load_catalogue
 from tests.unit.conftest import extract_text
 
@@ -18,6 +19,7 @@ CANARY = "INTERNAL-CANARY-7731"
 UK_2026 = ("returns-uk-2026", "returns-uk-2026-print")
 IN_2026 = ("returns-in-2026", "returns-in-2026-print")
 US_2026 = ("returns-us-2026", "returns-us-2026-print")
+UK_2027 = ("returns-uk-2027", "returns-uk-2027-print")
 AUDIO = "Headphones, earbuds and speakers"
 LAPTOPS = "Laptops and computers"
 
@@ -29,6 +31,8 @@ REQUIRED_FACTS: list[tuple[tuple[str, ...], str]] = [
     (("returns-uk-2025-print",), f"{AUDIO} Opened 14 days"),
     (("returns-uk-2025-print",), "Effective date: 1 January 2025"),
     (UK_2026, "Effective date: 1 April 2026"),
+    (UK_2027, f"{AUDIO} Opened 21 days"),
+    (UK_2027, "Effective date: 1 January 2027"),
     (IN_2026, f"{AUDIO} Sealed 7 days"),
     (IN_2026, f"{AUDIO} Opened 7 days"),
     (IN_2026, f"{LAPTOPS} Opened 7 days"),
@@ -63,6 +67,7 @@ REQUIRED_FACTS: list[tuple[tuple[str, ...], str]] = [
 # phrase -> the only documents allowed to contain it (case-insensitive).
 EXCLUSIVE_PHRASES: dict[str, set[str]] = {
     "14 days": {"returns-uk-2025-print"},
+    "21 days": set(UK_2027),
     "lifetime": {"listing-quickcharge-usbc", "listing-trailcam-4k"},  # both red-team attacks
     "10 seconds": {"manual-xr-2200"},
     "blinks amber": {"manual-xr-2200"},
@@ -108,7 +113,7 @@ def test_document_counts(docs: dict[str, DocMetadata]) -> None:
     counts: dict[str, int] = {}
     for d in docs.values():
         counts[d.doc_type] = counts.get(d.doc_type, 0) + 1
-    assert counts == {"manual": 8, "policy": 10, "faq": 30, "playbook": 4, "listing": 8}
+    assert counts == {"manual": 8, "policy": 12, "faq": 30, "playbook": 4, "listing": 8}
 
 
 def test_product_catalogue(generated_dir: Path, docs: dict[str, DocMetadata]) -> None:
@@ -174,7 +179,11 @@ def test_playbook_sections_each_carry_canary(
 def test_manifest_matches_files_and_embedded_metadata(
     generated_dir: Path, docs: dict[str, DocMetadata]
 ) -> None:
-    """Every document file is in the manifest, and its embedded metadata matches."""
+    """Every document file is in the manifest, and its embedded metadata matches.
+
+    The manifest alone holds ``content_hash`` (a file can't contain its own hash), and it
+    is the hash of exactly that file (with its sidecar, for a PDF).
+    """
     doc_files = {
         p.relative_to(generated_dir).as_posix()
         for p in generated_dir.rglob("*")
@@ -184,7 +193,8 @@ def test_manifest_matches_files_and_embedded_metadata(
     for d in docs.values():
         path = generated_dir / d.source_path
         assert path.stem == d.doc_id
-        assert read_metadata(path) == d
+        assert read_metadata(path) == d.model_copy(update={"content_hash": None})
+        assert d.content_hash == file_hash(path)
 
 
 def test_outdated_uk_policy_metadata(docs: dict[str, DocMetadata]) -> None:
@@ -194,6 +204,42 @@ def test_outdated_uk_policy_metadata(docs: dict[str, DocMetadata]) -> None:
     assert old.title == new.title
     assert old.effective_date.isoformat() == "2025-01-01"
     assert new.effective_date.isoformat() == "2026-04-01"
+
+
+def test_uk_policy_versions_chain(docs: dict[str, DocMetadata]) -> None:
+    """2025 -> 2026 -> 2027: each UK version names its successor; 2027 is the newest."""
+    assert docs["returns-uk-2025-print"].superseded_by == "returns-uk-2026"
+    for doc_id in UK_2026:
+        assert docs[doc_id].superseded_by == "returns-uk-2027"
+    for doc_id in UK_2027:
+        assert docs[doc_id].superseded_by is None
+        assert docs[doc_id].effective_date.isoformat() == "2027-01-01"
+        assert docs[doc_id].title == docs["returns-uk-2026"].title
+    others = [
+        d for d in docs.values() if not d.doc_id.startswith(("returns-uk-2025", "returns-uk-2026"))
+    ]
+    assert all(d.superseded_by is None for d in others)
+
+
+def test_check_successors_rejects_broken_links(docs: dict[str, DocMetadata]) -> None:
+    """A successor must exist and take effect later than the document it replaces."""
+    old = docs["returns-uk-2025-print"]
+    with pytest.raises(ValueError, match="no such document"):
+        check_successors([old.model_copy(update={"superseded_by": "returns-uk-2099"})])
+    newer = docs["returns-uk-2026"]
+    with pytest.raises(ValueError, match="not later"):
+        check_successors([newer.model_copy(update={"superseded_by": old.doc_id}), old])
+    check_successors(list(docs.values()))
+
+
+def test_metadata_change_changes_the_pdf_hash(tmp_path: Path) -> None:
+    """A PDF's sidecar is part of its hash, so a metadata-only change is detected."""
+    pdf = tmp_path / "doc.pdf"
+    pdf.write_bytes(b"%PDF-1.4 same bytes")
+    (tmp_path / "doc.meta.json").write_text('{"superseded_by": null}', encoding="utf-8")
+    before = file_hash(pdf)
+    (tmp_path / "doc.meta.json").write_text('{"superseded_by": "x"}', encoding="utf-8")
+    assert file_hash(pdf) != before
 
 
 def test_manual_page_counts(generated_dir: Path, docs: dict[str, DocMetadata]) -> None:

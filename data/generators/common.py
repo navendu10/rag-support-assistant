@@ -86,6 +86,7 @@ def make_meta(
     subdir: str,
     ext: str,
     product_code: str | None = None,
+    superseded_by: str | None = None,
 ) -> DocMetadata:
     """Build validated metadata; the file name is always ``<doc_id>.<ext>``."""
     return DocMetadata(
@@ -97,7 +98,21 @@ def make_meta(
         audience=audience,
         effective_date=effective_date,
         source_path=f"{subdir}/{doc_id}.{ext}",
+        superseded_by=superseded_by,
     )
+
+
+def embedded_fields(meta: DocMetadata) -> dict:
+    """The metadata written into the document itself (front matter, meta tags, sidecar).
+
+    ``content_hash`` is left out (a file can't contain its own hash; the manifest holds
+    it), and so is an empty ``superseded_by``, so documents without a successor keep
+    exactly the bytes they had before Session 14.
+    """
+    fields = meta.model_dump(mode="json", exclude={"content_hash"})
+    if fields.get("superseded_by") is None:
+        fields.pop("superseded_by", None)
+    return fields
 
 
 def _write_text(path: Path, text: str) -> None:
@@ -138,7 +153,7 @@ def render_markdown(blocks: list[Block]) -> str:
 
 def write_markdown(out_dir: Path, meta: DocMetadata, blocks: list[Block]) -> DocMetadata:
     """Write a Markdown file with YAML front matter."""
-    front = yaml.safe_dump(meta.model_dump(mode="json"), sort_keys=False, allow_unicode=False)
+    front = yaml.safe_dump(embedded_fields(meta), sort_keys=False, allow_unicode=False)
     _write_text(out_dir / meta.source_path, f"---\n{front}---\n\n{render_markdown(blocks)}")
     return meta
 
@@ -148,7 +163,7 @@ def write_markdown(out_dir: Path, meta: DocMetadata, blocks: list[Block]) -> Doc
 
 def write_html(out_dir: Path, meta: DocMetadata, body_html: str) -> DocMetadata:
     """Write an HTML page whose metadata lives in ``<meta>`` tags."""
-    fields = meta.model_dump(mode="json")
+    fields = embedded_fields(meta)
     tags = "\n".join(
         f'  <meta name="{key}" content="{html.escape("" if value is None else str(value))}">'
         for key, value in fields.items()
@@ -244,7 +259,7 @@ def write_pdf(out_dir: Path, meta: DocMetadata, blocks: list[Block]) -> DocMetad
     styles = _pdf_styles()
     story = [f for block in blocks for f in _pdf_flowables(block, styles, doc.width)]
     doc.build(story)
-    _write_text(sidecar_path(path), json.dumps(meta.model_dump(mode="json"), indent=2) + "\n")
+    _write_text(sidecar_path(path), json.dumps(embedded_fields(meta), indent=2) + "\n")
     return meta
 
 

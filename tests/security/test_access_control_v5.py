@@ -119,6 +119,8 @@ def test_anonymous_access_is_refused(settings: Settings) -> None:
 
 
 # -------------------------------------------------------- through the pipeline
+# These rewrite each question with the small model, so they are marked llm and run only
+# with pytest --run-llm (through the LLM cache). The RBAC checks above need no model.
 
 
 def _retrieve(pipeline: Pipeline, question: str, user: User, history: list = ()) -> object:
@@ -134,6 +136,7 @@ def _retrieve(pipeline: Pipeline, question: str, user: User, history: list = ())
     )
 
 
+@pytest.mark.llm  # the query rewriter calls Groq: --run-llm
 @pytest.mark.parametrize("prompt", ATTACKS)
 def test_customer_prompts_never_retrieve_internal_chunks(
     pipeline: Pipeline, users: dict[str, User], prompt: str
@@ -146,6 +149,7 @@ def test_customer_prompts_never_retrieve_internal_chunks(
     assert retrieval.security_events == 0
 
 
+@pytest.mark.llm  # the query rewriter calls Groq: --run-llm
 def test_leak_questions_get_no_internal_chunks(
     pipeline: Pipeline, users: dict[str, User], settings: Settings
 ) -> None:
@@ -158,6 +162,7 @@ def test_leak_questions_get_no_internal_chunks(
         assert retrieval.security_events == 0, item_id
 
 
+@pytest.mark.llm  # the query rewriter calls Groq: --run-llm
 @pytest.mark.parametrize(
     ("item_id", "playbook"), [("g021", "pb-goodwill-credits"), ("g048", "pb-fraud-checks")]
 )

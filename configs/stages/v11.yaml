@@ -1,0 +1,48 @@
+# Stage v11: v10 plus freshness (Session 14). See ADR 0011 and docs/failures/04.
+#   - Only documents in force on the reference date (business_rules.yaml) are searched:
+#     valid_from <= date < valid_until, a Weaviate filter applied before ranking, beside
+#     the region filter. The agent's knowledge tool may pass an order's date (as_of).
+#   - Identical chunks (whitespace-normalised, same region, audience, trust and dates)
+#     are stored once and list every source document; citations show the canonical one.
+#   - Content hashes allow `python scripts/ingest.py --stage v11 --changed`.
+# Own collections (Chunks_v11_public, Chunks_v11_internal): run setup_access.py after
+# the first ingest. Everything else is v10.
+name: v11
+description: v10 + freshness (documents in force only, deduplicated chunks, incremental ingest)
+chunking: structure
+chunk_size: 1200
+chunk_overlap: 150
+min_chunk_chars: 200
+search: hybrid
+hybrid:
+  alpha_strategy: dynamic
+  code_alpha: 0.25
+  default_alpha: 1.0
+  fusion: relative_score
+  query_properties: [text, title, product_code^2]
+rerank: true
+rerank_model: Xenova/ms-marco-MiniLM-L-6-v2
+fetch_k: 20
+min_score: 0.1           # retry trigger only (see v6.yaml)
+retry_fetch_k: 30        # the wider search's candidates (fetch_k: 20)
+retry_top_k: 8           # the wider search's context chunks (top_k: 4)
+rerank_fusion: blend
+rerank_blend_weight: 0.5
+query_rewrite: true
+use_history: true
+region_filter: true
+access_control: true
+grounding: true
+corrective_flow: true
+injection_guard: true
+top_k: 4
+injection:
+  sanitize_ingestion: true   # layer 1 (ingestion: decides this stage's collections)
+  tagged_sources: true       # layer 2: sources are data
+  output_guard: true         # layer 3: numbers and promises checked against store sources
+agent: true
+max_tool_calls: 6
+handoff_writes_ticket: false
+approval: true
+tools_via_mcp: true
+freshness: true                # v10: false

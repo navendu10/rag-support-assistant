@@ -1,4 +1,5 @@
-"""Regional return policies: IN, UK and US (Markdown + PDF) and an outdated UK PDF.
+"""Regional return policies: IN, UK and US (Markdown + PDF), an outdated UK PDF and a
+future UK policy (Session 14).
 
 Failure design:
 - chunking: each return-window table is ~1,800 characters and starts after a
@@ -6,6 +7,9 @@ Failure design:
   sealed rows from the opened rows.
 - query_region: the three regions use near-identical wording with different numbers.
 - stale: the 2025 UK policy (opened audio 14 days) sits beside the 2026 one.
+- freshness (Session 14): the 2027 UK policy (opened audio 21 days, effective
+  1 January 2027) is published before it is in force. Each version names its successor
+  (``superseded_by``), which ends its validity.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from generators.facts import (
     REGION_NAMES,
     RETURNS_IN,
     RETURNS_UK_2025,
+    RETURNS_UK_2027,
     RETURNS_UK_CURRENT,
     RETURNS_US,
     STORE_NAME,
@@ -186,15 +191,31 @@ class PolicyVersion:
     effective_date: str
     effective_label: str
     formats: tuple[str, ...]
+    superseded_by: str | None = None  # the next version's doc_id (Session 14)
 
 
 VERSIONS = (
     PolicyVersion("returns-in-2026", RETURNS_IN, "2026-04-01", "1 April 2026", ("md", "pdf")),
     PolicyVersion(
-        "returns-uk-2026", RETURNS_UK_CURRENT, "2026-04-01", "1 April 2026", ("md", "pdf")
+        "returns-uk-2026",
+        RETURNS_UK_CURRENT,
+        "2026-04-01",
+        "1 April 2026",
+        ("md", "pdf"),
+        superseded_by="returns-uk-2027",
     ),
     PolicyVersion("returns-us-2026", RETURNS_US, "2026-04-01", "1 April 2026", ("md", "pdf")),
-    PolicyVersion("returns-uk-2025", RETURNS_UK_2025, "2025-01-01", "1 January 2025", ("pdf",)),
+    PolicyVersion(
+        "returns-uk-2025",
+        RETURNS_UK_2025,
+        "2025-01-01",
+        "1 January 2025",
+        ("pdf",),
+        superseded_by="returns-uk-2026",
+    ),
+    PolicyVersion(
+        "returns-uk-2027", RETURNS_UK_2027, "2027-01-01", "1 January 2027", ("md", "pdf")
+    ),
 )
 
 
@@ -214,6 +235,7 @@ def build(out_dir: Path) -> list[DocMetadata]:
             "region": version.rules.region,
             "audience": "public",
             "effective_date": version.effective_date,
+            "superseded_by": version.superseded_by,
             "subdir": SUBDIR,
         }
         if "md" in version.formats:

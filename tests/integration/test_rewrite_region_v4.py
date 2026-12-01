@@ -18,7 +18,7 @@ from rag_assistant.ingestion.store import connect_admin
 from rag_assistant.pipeline import Pipeline
 from rag_assistant.schemas import Turn, User, load_golden, load_users
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.llm]  # calls Groq: --run-llm
 
 UK_POLICY = {"returns-uk-2026", "returns-uk-2026-print"}
 US_POLICY = {"returns-us-2026", "returns-us-2026-print"}

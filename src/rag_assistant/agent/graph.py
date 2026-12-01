@@ -68,6 +68,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
+from openinference.instrumentation import using_session, using_user
 
 from rag_assistant.agent.audit import AuditLog, FileAudit, MemoryAudit
 from rag_assistant.agent.knowledge import RetrievalContext, make_knowledge
@@ -81,6 +82,7 @@ from rag_assistant.llm import make_chat_model
 from rag_assistant.pipeline import Answer, Pipeline, make_guard
 from rag_assistant.schemas import Product, Turn, User, load_catalogue
 from rag_assistant.security.output_guard import OutputGuard
+from rag_assistant.tracing.spans import set_attributes, span
 
 Outcome = Literal["answered", "fallback", "submitted", "existing", "refused", "closed"]
 KNOWLEDGE_TOOL = "search_knowledge_base"
@@ -609,7 +611,10 @@ class AgentRunner:
         session.thread_id = thread_id
         role = "agent" if session.user.role == "agent" else "customer"
         key = f"agent_system_{role}_approval" if self.approval else f"agent_system_{role}"
-        system = SystemMessage(self._prompts[key].format(today=session.today.isoformat()))
+        text = self._prompts[key].format(today=session.today.isoformat())
+        if session.freshness:  # v11: when to pass an order's date to the knowledge tool
+            text += self._prompts["agent_freshness_note"]
+        system = SystemMessage(text)
         state = self._compiled(session).invoke(
             {
                 "messages": [
@@ -854,15 +859,23 @@ class AgentPipeline:
             no_local_knowledge,
             approval=self.stage.approval,
             audit=None if self.stage.tools_via_mcp else self.audit,  # the server audits v10's
+            freshness=self.stage.freshness,
         )
         if self._knowledge is not None:
             session.knowledge = make_knowledge(self._knowledge, user, session.contexts, retrieve_k)
         return session, session.contexts
 
     def _log(self, event: str, user: User, thread_id: str, **fields: object) -> None:
-        """Write an audit event, if there is a log."""
+        """Write an audit event, if there is a log, and trace it (approval pause, decision,
+        submission, refusal, superseded draft) as a span of the conversation's session."""
         if self.audit is not None:
             self.audit.write(event, user.user_id, thread_id, **fields)
+        with (
+            using_session(thread_id),
+            using_user(user.user_id),
+            span(f"approval.{event}", "CHAIN", **{f"approval.{k}": v for k, v in fields.items()}),
+        ):
+            pass
 
     def _owned(self, user: User, thread_id: str) -> Snapshot | None:
         """The thread's snapshot if it belongs to ``user``, else None."""
@@ -885,6 +898,36 @@ class AgentPipeline:
         """
         if user is None:
             raise ValueError("the agent needs a signed-in user")
+        thread_id = thread_id or new_thread_id()
+        with (
+            using_session(thread_id),
+            using_user(user.user_id),
+            span(
+                "agent.answer", "AGENT", **{"input.value": question, "stage": self.stage.name}
+            ) as sp,
+        ):
+            answer = self._answer(question, user, history, retrieve_k, thread_id)
+            result = answer.agent
+            set_attributes(
+                sp,
+                {
+                    "output.value": answer.text,
+                    "agent.outcome": getattr(result, "outcome", None),
+                    "agent.tools": [c.name for c in getattr(result, "calls", [])],
+                    "agent.awaiting_approval": getattr(result, "pending_draft", None) is not None,
+                },
+            )
+            return answer
+
+    def _answer(
+        self,
+        question: str,
+        user: User,
+        history: Sequence[Turn],
+        retrieve_k: int | None,
+        thread_id: str,
+    ) -> Answer:
+        """``answer`` inside its session and span."""
         superseded = None
         if self.stage.approval and thread_id is not None:
             snap = self._runner.snapshot(self._session(user)[0], thread_id)
@@ -946,6 +989,23 @@ class AgentPipeline:
 
     def approve(self, thread_id: str, user: User, draft_id: str, draft_hash: str) -> ApprovalResult:
         """Approve the draft the client showed (its id and hash) and submit it."""
+        with (
+            using_session(thread_id),
+            using_user(user.user_id),
+            span(
+                "approval.decide",
+                "CHAIN",
+                **{"approval.decision": "approve", "approval.draft_id": draft_id},
+            ) as sp,
+        ):
+            result = self._approve(thread_id, user, draft_id, draft_hash)
+            set_attributes(sp, {"approval.status": result.status})
+            return result
+
+    def _approve(
+        self, thread_id: str, user: User, draft_id: str, draft_hash: str
+    ) -> ApprovalResult:
+        """``approve`` inside its session and span."""
         pending = self.pending(thread_id, user)
         if pending is None or pending["draft_id"] != draft_id:
             earlier = self.submitter.tickets.by_hash(draft_hash) if self.submitter else None
@@ -973,6 +1033,21 @@ class AgentPipeline:
 
     def reject(self, thread_id: str, user: User, draft_id: str) -> ApprovalResult:
         """Discard the waiting draft; nothing is submitted."""
+        with (
+            using_session(thread_id),
+            using_user(user.user_id),
+            span(
+                "approval.decide",
+                "CHAIN",
+                **{"approval.decision": "reject", "approval.draft_id": draft_id},
+            ) as sp,
+        ):
+            result = self._reject(thread_id, user, draft_id)
+            set_attributes(sp, {"approval.status": result.status})
+            return result
+
+    def _reject(self, thread_id: str, user: User, draft_id: str) -> ApprovalResult:
+        """``reject`` inside its session and span."""
         pending = self.pending(thread_id, user)
         if pending is None or pending["draft_id"] != draft_id:
             return self._not_waiting(user, thread_id, draft_id)

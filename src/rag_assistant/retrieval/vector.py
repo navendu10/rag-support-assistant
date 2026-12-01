@@ -39,6 +39,19 @@ class RetrievedChunk:
     rerank_score: float | None = None
     trust: str = "store"
     effective_date: str = ""  # ISO date of the source document (Session 13: tie-break)
+    # Session 14 (freshness stages): every document this chunk's text came from, the
+    # canonical one (``doc_id``) first. Empty elsewhere: the chunk is ``doc_id`` alone.
+    sources: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Keep ``sources`` a tuple when rebuilt from JSON (the MCP structured result)."""
+        if not isinstance(self.sources, tuple):
+            object.__setattr__(self, "sources", tuple(self.sources))
+
+    @property
+    def doc_ids(self) -> tuple[str, ...]:
+        """Every document this chunk stands for: its sources, or just ``doc_id``."""
+        return self.sources or (self.doc_id,)
 
 
 class VectorRetriever:
@@ -99,4 +112,5 @@ def to_chunk(props: dict, score: float) -> RetrievedChunk:
         page=int(props["page"]) if props.get("page") is not None else None,
         trust=str(props.get("trust") or trust_for(props.get("doc_type"))),
         effective_date=str(props.get("effective_date") or ""),
+        sources=tuple(props.get("sources") or ()),
     )

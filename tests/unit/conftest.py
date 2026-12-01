@@ -8,6 +8,7 @@ import pytest
 from pypdf import PdfReader
 
 from generators.build import build_all
+from rag_assistant.config import Settings, load_settings
 from rag_assistant.schemas import DocMetadata, load_manifest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -47,3 +48,14 @@ def docs(generated_dir: Path) -> dict[str, DocMetadata]:
 def texts(generated_dir: Path, docs: dict[str, DocMetadata]) -> dict[str, str]:
     """Normalised text of every document keyed by doc_id."""
     return {doc_id: extract_text(generated_dir / d.source_path) for doc_id, d in docs.items()}
+
+
+OFFLINE_GROQ_KEY = "test-groq-key-not-real"
+
+
+@pytest.fixture
+def offline_settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
+    """Settings from configs/base.yaml with a placeholder Groq key and no .env file, so
+    unit tests behave the same locally and in CI (which has no .env)."""
+    monkeypatch.setenv("GROQ_API_KEY", OFFLINE_GROQ_KEY)
+    return load_settings(env_file=None)

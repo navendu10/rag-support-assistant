@@ -46,6 +46,11 @@ class DocMetadata(BaseModel):
     audience: Audience
     effective_date: date
     source_path: str = Field(min_length=1, description="Path relative to data/generated/")
+    # Session 14 (freshness): the doc_id of the version that replaces this one (its
+    # effective_date ends this one's validity), and the SHA-256 of the generated file.
+    # The hash lives in the manifest only: a file can't contain its own hash.
+    superseded_by: str | None = Field(default=None, pattern=DOC_ID_PATTERN)
+    content_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class Product(BaseModel):

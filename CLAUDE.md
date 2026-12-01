@@ -42,15 +42,19 @@ src/rag_assistant/
   config.py                typed settings (YAML < .env < env vars)
   schemas.py               DocMetadata, User, GoldenItem models and loaders
   llm.py                   Groq models: throttle, retry on 429, SQLite cache (.cache/)
-  pipeline.py              Pipeline.from_stage(name).answer(question, user, history)
+  pipeline.py              Pipeline.from_stage(name).answer(question, user, history, as_of=None)
+  content_hash.py          SHA-256 of a generated document (+ PDF sidecar) for incremental ingest
   ingestion/               loaders (v0 text) + parsers (v1 Markdown), chunker (fixed) +
-                           structure_chunker (headings, whole tables, context headers)
+                           structure_chunker (headings, whole tables, context headers);
+                           v11: freshness (validity dates, whitespace-normalised dedup with
+                           every source), incremental (pure planner for --changed)
   retrieval/               vector (near_vector), hybrid (BM25 + vector, dynamic alpha),
                            codes (product/error code detection), factory (pick per stage),
                            rerank (FastEmbed cross-encoder over fetch_k candidates, fused
                            with the search score), rerank_input (reranker text variants),
                            filters (region filter from the user profile), access (Weaviate
-                           key and collections by user role, RRF merge, SECURITY detector)
+                           key and collections by user role, RRF merge, SECURITY detector),
+                           freshness (v11: valid_from <= date < valid_until filter, as_of)
   query/                   rewrite (small-model query rewriter with history and catalogue,
                            validated JSON, retry then raw-message fallback), describe (CLI text)
   security/                access_setup (roles, database users, .env keys), probes (what a key
@@ -66,6 +70,11 @@ src/rag_assistant/
   eval/contexts.py         rebuild a stored run's context texts offline for back-filled judges
   eval/agent_eval.py       agent scenario scoring: task success, tools, data isolation, steps
   eval/run_lock.py         one run per evaluation script at a time (OS file lock, .state/locks)
+  eval/retrieval_check.py  no-LLM retrieval checks: recall@5, leaks, stale/duplicates in top 5,
+                           vector-index self-check (CI gate, freshness metrics, ingest --changed)
+  eval/incremental_check.py  incremental re-ingest trial on temporary collections
+  tracing/                 Session 14: setup (TRACING=1, local Phoenix only, OpenInference), spans (our
+                           spans, MCP _meta trace context), redact (no keys in any span)
   agent/                   v8: rules (business rules, date arithmetic), orders (read-only SQLite,
                            scoped to the user), tools (knowledge, order, warranty, return and
                            draft-ticket tools; the user comes from the session), graph
@@ -76,7 +85,7 @@ src/rag_assistant/
                            knowledge (RetrievalContext, make_knowledge: shared with the server)
   mcp_server/              v10: server (FastMCP stdio, one user per process, v9's six tools,
                            no writes), client (the agent's MCP client, langchain-mcp-adapters)
-configs/stages/<stage>.yaml  StageConfig switches (all implemented since Session 9);
+configs/stages/<stage>.yaml  StageConfig switches (all implemented since Session 9; v11 adds freshness);
                            `index: Chunks_vN` reuses another stage's collection (ingest skips it);
                            `redteam_only` (v7raw) opens only for scripts/redteam.py
 configs/prompts.yaml       all prompt templates (answer + judges + agent)
@@ -87,7 +96,8 @@ results/<stage>/           committed full evaluation runs (results.jsonl, summar
   agent/ mcp_server/ cache/ eval/ api/ ui/
 scripts/                   CLI entry points (check_setup.py, ...)
 tests/unit/                fast, no network
-tests/integration/         need Docker/Groq; mark with @pytest.mark.integration
+tests/integration/         need Docker; mark with @pytest.mark.integration, and with
+                           @pytest.mark.llm if they call Groq (run only with --run-llm)
 tests/security/            access-control tests against Weaviate RBAC (integration + security)
 docs/                      architecture, setup, sessions log, failures/, adr/
 ```
@@ -142,13 +152,19 @@ python scripts/redteam.py --stage v9                # vs v8 and v7, incl. tool-a
 python -m rag_assistant.mcp_server --user cust_uk_01   # the tools over MCP (stdio); docs/mcp-demo.md
 python scripts/chat.py --stage v10 --user cust_uk_01  # the agent with its tools over MCP
 python scripts/redteam.py --stage v10 --ids r19,r20,r21,r22,r23   # chosen attacks only
-python scripts/retrieval_gate.py [--write-baseline]   # v7 recall@5 + leaks + index check, no LLM (CI)
+python scripts/retrieval_gate.py [--write-baseline v11]   # v11 (primary) + v7 gate, no LLM (CI)
+python scripts/ingest.py --stage v11 ; python scripts/setup_access.py   # v11's own collections
+python scripts/ingest.py --stage v11 --changed      # only changed documents, then the index check
+python scripts/freshness_metrics.py [--skip-trial]  # v10 vs v11 stale/duplicates, no LLM -> results/v11/
+docker compose --profile tracing up -d              # Arize Phoenix on http://localhost:6006
+$env:TRACING = "1"; python scripts/ask.py --stage v11 --user cust_uk_01 "..."   # traced (docs/tracing.md)
 python scripts/label_answers.py [--list]            # hand labels for 40 stored answers, no LLM
 python scripts/freeze_heldout.py                    # once: lock data/golden/heldout.jsonl by hash
 python scripts/evaluate.py --stage v9 --heldout     # the held-out set: once per stage, never for tuning
 python scripts/show_chunks.py --stage v1 --doc returns-uk-2026-print [--grep text]
-pytest -m integration                         # needs Weaviate + Groq (skipped by default)
+pytest -m integration                         # needs Weaviate (skipped by default); no model calls
 pytest -m security                            # access-control tests against Weaviate RBAC (local)
+pytest -m "integration or security" --run-llm # also the tests marked llm: they call Groq (cached)
 ruff check . ; ruff format .                  # lint and format
 pytest                                        # all tests
 pytest tests/unit                             # fast tests only (what CI runs)

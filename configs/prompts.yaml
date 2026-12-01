@@ -574,6 +574,15 @@ agent_system_agent_approval: |
   - If the tools and the knowledge base don't answer the question, say so plainly.
   - Write briefly, to the agent ("you").
 
+# Session 14 (v11, freshness stages only): appended to the agent's system prompt.
+agent_freshness_note: |
+
+  Policy dates: search_knowledge_base searches only the policies in force today, which is
+  right for almost every question. Handle orders exactly as above. Only if you have
+  already looked up one of the customer's orders and need the policy that applied when it
+  was placed, pass its "ordered" date as as_of. Never ask the customer for a date or an
+  order id just for this, and never pass a date for a general question.
+
 agent_guard_note_approval: |
   Your previous answer was rejected by a fact check: {problems}
   Answer again. State dates, numbers, amounts, time limits and promises only if this

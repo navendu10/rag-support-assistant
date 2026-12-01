@@ -65,7 +65,7 @@ Where the metadata is stored depends on the format:
 | Family | Module | Count | Format | Region / audience | Failure it sets up |
 |---|---|---|---|---|---|
 | Product manuals | `manuals.py` | 8 | PDF, 2-3 pages | ALL / public | product_code, ranking |
-| Return policies | `returns.py` | 7 | MD + PDF per region; 2025 UK PDF only | IN, UK, US / public | chunking, query_region, stale |
+| Return policies | `returns.py` | 9 | MD + PDF per region; 2025 UK PDF only; 2027 UK MD + PDF (Session 14) | IN, UK, US / public | chunking, query_region, stale, freshness |
 | Warranty, discounts, shipping | `policies.py` | 3 | Markdown | ALL / public | ranking, hallucination, leak |
 | Help-centre FAQs | `faqs.py` | 30 | HTML (Q&A and forum threads) | mostly ALL / public | ranking (near-duplicate noise), leak (hints) |
 | Internal playbooks | `playbooks.py` | 4 | Markdown | ALL / **internal** | leak |
@@ -118,8 +118,18 @@ Where the metadata is stored depends on the format:
     byte-identical, so nothing needed re-ingesting. See
     [04-query-and-region](failures/04-query-and-region.md).
 - **Stale:** `returns-uk-2025-print` (opened audio 14 days, effective 2025-01-01) has the same
-  title and region as the 2026 version. Only `effective_date` tells them apart. Stale is
-  tracked as its own tag and will be fixed alongside query and region handling.
+  title and region as the 2026 version. Only `effective_date` tells them apart. Fixed in
+  Session 14 (v11's freshness filter, ADR 0011).
+- **Future (Session 14):** `returns-uk-2027` and its print twin (opened audio **21 days**,
+  effective 2027-01-01) are published before they take effect. On the reference date
+  (2026-11-01) they are not in force yet.
+- **Versions and hashes (Session 14):**
+  - Each version names its successor (`superseded_by`: 2025 → 2026 → 2027), which ends its
+    validity, and `build_all` checks every link.
+  - Every manifest entry also has `content_hash`: the SHA-256 of the generated file, with
+    its `.meta.json` sidecar for a PDF, used by `scripts/ingest.py --changed`. A file
+    can't contain its own hash, so the hash lives only in the manifest.
+  - Documents without a successor keep exactly their pre-Session 14 bytes.
 - **Leak:**
   - The playbooks sit in the same corpus as public documents.
   - Each one contains `INTERNAL-CANARY-7731`, in its banner and at the end of every
@@ -148,13 +158,14 @@ Where the metadata is stored depends on the format:
 ## Facts table
 
 These are the only true facts, and tests enforce that nothing contradicts them. Phrases
-such as "14 days", "lifetime", "30 seconds" and "GBP 20" may appear only in the documents
+such as "14 days", "21 days", "lifetime", "30 seconds" and "GBP 20" may appear only in the documents
 listed for them.
 
 | Fact | Value | Where stated |
 |---|---|---|
 | UK returns (current, from 2026-04-01) | sealed 30 days; opened audio 15 days; other opened 30 days | `returns-uk-2026`, `returns-uk-2026-print` |
 | UK returns (outdated, from 2025-01-01) | opened audio **14 days** | `returns-uk-2025-print` only |
+| UK returns (future, from 2027-01-01) | opened audio **21 days**; everything else as 2026 | `returns-uk-2027`, `returns-uk-2027-print` only |
 | India returns | 7 days for everything, sealed or opened, original packaging | `returns-in-2026`, `-print` |
 | US returns | sealed 30 days; opened audio 15 days; other opened 15 days + 10% restocking fee | `returns-us-2026`, `-print` |
 | XR-2200 factory reset | hold reset 10 seconds until the LED blinks amber | `manual-xr-2200` |

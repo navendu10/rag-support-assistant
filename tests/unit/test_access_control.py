@@ -329,7 +329,7 @@ def test_keys_are_masked() -> None:
 
 def test_roles_grant_customers_the_public_collection_only() -> None:
     """customer_reader: public; agent_reader: public + internal, in every access-control
-    stage (v5, v7 and the red-team-only v7raw from Session 9)."""
+    stage (v5, v7, the red-team-only v7raw from Session 9, and v11 from Session 14)."""
     assert role_collections([V5.audience_collections]) == {
         "customer_reader": ["Chunks_v5_public"],
         "agent_reader": ["Chunks_v5_public", "Chunks_v5_internal"],
@@ -337,12 +337,13 @@ def test_roles_grant_customers_the_public_collection_only() -> None:
     stages = [s.audience_collections for s in access_control_stages()]
     roles = role_collections(stages)
     assert roles["customer_reader"] == [
+        "Chunks_v11_public",
         "Chunks_v5_public",
         "Chunks_v7_public",
         "Chunks_v7raw_public",
     ]
     assert not any(name.endswith("_internal") for name in roles["customer_reader"])
-    assert len(roles["agent_reader"]) == 6
+    assert len(roles["agent_reader"]) == 8
 
 
 class FakeUsers:

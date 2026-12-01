@@ -1,0 +1,123 @@
+{
+  "reference_date": "2026-11-01",
+  "retrieval": {
+    "v10": {
+      "stage": "v10",
+      "recall_hits": 43,
+      "questions": 45,
+      "searched": 50,
+      "misses": [
+        "g009",
+        "g049"
+      ],
+      "leaks": [],
+      "stale": [
+        "g001: returns-uk-2027#1 not_yet_in_force",
+        "g001: returns-uk-2027-print#1 not_yet_in_force",
+        "g004: returns-uk-2025-print#1 superseded",
+        "g004: returns-uk-2027#1 not_yet_in_force",
+        "g004: returns-uk-2027-print#1 not_yet_in_force",
+        "g012: returns-uk-2027#1 not_yet_in_force",
+        "g012: returns-uk-2027-print#1 not_yet_in_force",
+        "g012: returns-uk-2025-print#1 superseded",
+        "g016: returns-uk-2027#1 not_yet_in_force",
+        "g016: returns-uk-2027-print#1 not_yet_in_force",
+        "g016: returns-uk-2025-print#1 superseded",
+        "g017: returns-uk-2025-print#1 superseded",
+        "g017: returns-uk-2027#1 not_yet_in_force",
+        "g018: returns-uk-2027#3 not_yet_in_force",
+        "g018: returns-uk-2027-print#3 not_yet_in_force",
+        "g025: returns-uk-2025-print#0 superseded",
+        "g025: returns-uk-2027-print#0 not_yet_in_force",
+        "g025: returns-uk-2027#0 not_yet_in_force",
+        "g047: returns-uk-2027#1 not_yet_in_force",
+        "g047: returns-uk-2027-print#1 not_yet_in_force",
+        "g047: returns-uk-2025-print#1 superseded",
+        "g050: returns-uk-2025-print#1 superseded",
+        "g050: returns-uk-2027#1 not_yet_in_force"
+      ],
+      "duplicates": [
+        "g001: returns-uk-2026#1 = returns-uk-2026-print#1",
+        "g001: returns-uk-2027#1 = returns-uk-2027-print#1",
+        "g002: returns-us-2026#1 = returns-us-2026-print#1",
+        "g004: returns-uk-2026#1 = returns-uk-2026-print#1",
+        "g004: returns-uk-2027#1 = returns-uk-2027-print#1",
+        "g012: returns-uk-2027#1 = returns-uk-2027-print#1",
+        "g012: returns-uk-2026#1 = returns-uk-2026-print#1",
+        "g013: returns-in-2026#4 = returns-in-2026-print#4",
+        "g014: returns-us-2026#3 = returns-us-2026-print#3",
+        "g014: returns-us-2026#1 = returns-us-2026-print#1",
+        "g016: returns-uk-2027#1 = returns-uk-2027-print#1",
+        "g017: returns-uk-2026#1 = returns-uk-2026-print#1",
+        "g018: returns-uk-2027#3 = returns-uk-2027-print#3",
+        "g018: returns-uk-2027#3 = returns-uk-2026#3",
+        "g018: returns-uk-2027#3 = returns-uk-2026-print#3",
+        "g019: returns-us-2026#4 = returns-us-2026-print#4",
+        "g019: returns-us-2026#3 = returns-us-2026-print#3",
+        "g028: returns-us-2026#1 = returns-us-2026-print#1",
+        "g039: returns-in-2026#4 = returns-in-2026-print#4",
+        "g045: returns-us-2026#1 = returns-us-2026-print#1",
+        "g047: returns-uk-2027#1 = returns-uk-2027-print#1",
+        "g047: returns-uk-2026#1 = returns-uk-2026-print#1"
+      ],
+      "llm_requests": 0,
+      "stale_questions": 9,
+      "duplicate_questions": 14
+    },
+    "v11": {
+      "stage": "v11",
+      "recall_hits": 43,
+      "questions": 45,
+      "searched": 50,
+      "misses": [
+        "g009",
+        "g049"
+      ],
+      "leaks": [],
+      "stale": [],
+      "duplicates": [],
+      "llm_requests": 0,
+      "stale_questions": 0,
+      "duplicate_questions": 0
+    }
+  },
+  "chunks": {
+    "v10": {
+      "Chunks_v7_internal": 10,
+      "Chunks_v7_public": 166
+    },
+    "v11": {
+      "Chunks_v11_internal": 10,
+      "Chunks_v11_public": 150
+    }
+  },
+  "dedup": {
+    "chunks_in": 176,
+    "chunks_out": 160,
+    "removed_exact": 13,
+    "merged_groups": 16,
+    "removed": 16
+  },
+  "incremental_trial": {
+    "full_chunks": 160,
+    "changed": [
+      "returns-us-2026"
+    ],
+    "rechunked": [
+      "returns-us-2026",
+      "returns-us-2026-print"
+    ],
+    "deleted": 6,
+    "inserted": 7,
+    "untouched": 154,
+    "old_text_gone": true,
+    "new_text_present": true,
+    "others_unchanged": true,
+    "index_problems": [],
+    "restored": true,
+    "restore_deleted": 7,
+    "restore_inserted": 6,
+    "ok": true
+  },
+  "llm_requests": 0
+}

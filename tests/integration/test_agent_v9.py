@@ -18,7 +18,7 @@ from rag_assistant.agent.session import ChatSession
 from rag_assistant.config import Settings, load_settings
 from rag_assistant.schemas import User, load_users
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.llm]  # calls Groq: --run-llm
 ROOT = Path(__file__).resolve().parents[2]
 WATCHED = [ROOT / "data" / "tickets", ROOT / "data" / "audit", ROOT / ".state"]
 

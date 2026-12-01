@@ -38,3 +38,13 @@ langchain-mcp-adapters==0.3.2
 # rapidfuzz). 0.4.4: 0.4.3 imports a module langchain-community 0.4.2 no longer has.
 ragas==0.4.4
 rapidfuzz==3.14.6
+# Session 14: tracing to a local Arize Phoenix (off unless TRACING=1). Plain OpenTelemetry
+# with the OTLP/HTTP exporter, plus OpenInference's LangChain/LangGraph instrumentation;
+# openinference-semantic-conventions and -instrumentation are imported directly, so they
+# are pinned to the versions the instrumentation installed.
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2
+openinference-instrumentation-langchain==0.1.90
+openinference-instrumentation==0.1.83
+openinference-semantic-conventions==0.1.47
