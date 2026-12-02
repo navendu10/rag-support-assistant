@@ -7,6 +7,56 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Session 15: routing, semantic cache, cost and latency (stage v12)
+
+#### Added
+
+- **Router** (`routing/`): `knowledge` (the v11 pipeline directly), `agent`, and
+  `agent_search_first` (our code runs `search_knowledge_base` before the model's first
+  step).
+  - **Rules first:** order ids, order lists, actions, "still" with no date. The small
+    model (`route_question`) decides only unsure messages, and an unusable reply goes to
+    `agent`.
+  - A thread with a waiting draft stays with the agent.
+  - The router never sees the user, so routes can't change access.
+- **Semantic cache** (`cache/`), for knowledge-route answers only.
+  - **Key:** stage, region, role, reference date, a knowledge-base version from the
+    role's collections' `source_hashes` (any re-ingest invalidates it), product codes and
+    literal tokens.
+  - **Match:** the rewritten question's FastEmbed embedding at >= 0.97. That's the
+    lowest threshold with no wrong hit and a 0.02 margin over the closest near-miss on
+    `cache_cases.jsonl`, checked on 10 new pairs (`cache_cases_check.jsonl`: 0 wrong
+    hits).
+  - **Stored only when clean:** no handoff, fallback or guard objection, a cited source,
+    and no instruction-like phrase.
+  - SQLite in `.cache/`, git-ignored; `scripts/cache_admin.py --stats|--clear`.
+- **Cost per answer:** HTTP requests and prompt and completion tokens per model
+  (`llm.usage_snapshot`, `usage_since`), with the MCP server's tool calls included. They
+  appear on answers, result rows and trace spans.
+- **Stage v12** = v11 + `routing` + `semantic_cache`, reusing `Chunks_v11`.
+- **Labelled data:**
+  - `data/golden/routes.jsonl`: the correct route for 50 golden questions and 25
+    scenarios;
+  - `data/golden/cache_cases.jsonl`: 20 paraphrases and 20 near-misses.
+- **Scripts:** `route_eval.py`, `cache_cases.py`, `cost_latency.py`, `cache_admin.py`;
+  `--cache` on the quality runs and `--no-cache` on `ask.py` and `chat.py`.
+- **Red-team attacks r29-r31:** a routing attack to the tools, a route around approval,
+  and cache poisoning. Attacks may now have a `follow_up` and `forbidden_tools`.
+- **Results:**
+  - `results/v12/`: golden, scenarios, red team, `routing.md`, `cache_cases.md`,
+    `cost_latency.md`;
+  - `docs/routing-and-cache.md` and ADR 0012.
+- 47 unit tests: router rules, the model fallback, the access rule on every route,
+  cache keys and invalidation, product-code and literal mismatch, what may be stored,
+  agent answers never cached, the cache off by flag, the first search, and usage.
+
+#### Changed
+
+- **A freshness stage may reuse another freshness stage's index;** the owner check
+  compares `freshness`.
+- **`evaluate_agent.py` and `open_pipeline`** build v12's routed pipeline. Scenario rows
+  record the route and the first answer.
+
 ### Session 14: tracing and freshness (stage v11)
 
 #### Added

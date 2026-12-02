@@ -188,6 +188,12 @@ class ResultRow(BaseModel):
     fixed_message: bool = False
     invented: Judgement | None = None
     agent: AgentRecord | None = None
+    # Session 15 (v12): the route, why, the semantic cache outcome, and HTTP requests and
+    # tokens per model for this answer (excluding the judges).
+    route: str | None = None
+    route_reason: str | None = None
+    cache: str | None = None
+    usage: dict[str, dict[str, int]] | None = None
 
 
 def invented_input(row: ResultRow) -> str | None:

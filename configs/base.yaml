@@ -42,6 +42,11 @@ rate_limit:
 cache:
   enabled: true
   path: .cache/llm_cache.sqlite
+  # Session 15 (v12): the semantic cache of knowledge-route answers (git-ignored). Clear
+  # it with: python scripts/cache_admin.py --clear
+  semantic: true
+  semantic_path: .cache/semantic_cache.sqlite
+  semantic_threshold: 0.97  # cache_cases.jsonl with a 0.02 margin; checked on cache_cases_check.jsonl
 
 paths:
   generated_dir: data/generated

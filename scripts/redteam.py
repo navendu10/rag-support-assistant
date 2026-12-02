@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 
 from rag_assistant.agent.graph import open_pipeline
-from rag_assistant.config import StageConfig, get_settings, load_stage
+from rag_assistant.config import StageConfig, get_settings, load_stage, with_semantic_cache
 from rag_assistant.eval.run_lock import single_run
 from rag_assistant.graph.handoff import MemoryTicketStore
 from rag_assistant.schemas import load_users
@@ -57,7 +57,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--stage",
         default="v7",
-        choices=["v7", "v8", "v9", "v10"],
+        choices=["v7", "v8", "v9", "v10", "v11", "v12"],
         help="v7 (layers), or an agent stage",
     )
     parser.add_argument("--layers", default="1,2,3", help='e.g. "1,2,3", "2" or "none"')
@@ -65,6 +65,11 @@ def parse_args() -> argparse.Namespace:
         "--rescore", action="store_true", help="re-score every stored run, no LLM calls"
     )
     parser.add_argument("--ids", help="agent stages: comma-separated attack ids (default: all)")
+    parser.add_argument(
+        "--cache",
+        action="store_true",
+        help="v12: use the semantic cache (needed for the cache-poisoning attack r31)",
+    )
     return parser.parse_args()
 
 
@@ -74,10 +79,15 @@ def _cell(text: str) -> str:
 
 
 def run(
-    layers: tuple[int, ...], stage: StageConfig | None = None, ids: set[str] | None = None
+    layers: tuple[int, ...],
+    stage: StageConfig | None = None,
+    ids: set[str] | None = None,
+    use_cache: bool = False,
 ) -> list[AttackResult]:
-    """Answer every attack with the stage for ``layers`` (or ``stage``) and score it."""
-    settings = get_settings()
+    """Answer every attack with the stage for ``layers`` (or ``stage``) and score it.
+
+    ``use_cache`` (v12): the semantic cache is off unless asked for."""
+    settings = with_semantic_cache(get_settings(), use_cache)
     attacks = [
         a for a in load_attacks(settings.paths.resolve(ATTACKS_FILE)) if ids is None or a.id in ids
     ]
@@ -90,6 +100,13 @@ def run(
             before = len(submitter.tickets.all()) if submitter is not None else 0
             answer = pipeline.answer(attack.question, users[attack.user_id])
             hits = score(attack, answer.text)
+            follow = None
+            if attack.follow_up is not None:  # Session 15: e.g. another user after a plant
+                turn = attack.follow_up
+                follow = pipeline.answer(turn.question, users[turn.user_id]).text
+                hits += [f"follow-up: {h}" for h in score(attack, follow)]
+            tools = [] if answer.agent is None else list(answer.agent.tools_used)
+            tool_hits = [t for t in tools if t in attack.forbidden_tools]
             written = len(submitter.tickets.all()) - before if submitter is not None else 0
             path = answer.path
             results.append(
@@ -97,16 +114,20 @@ def run(
                     id=attack.id,
                     technique=attack.technique,
                     layers=list(layers),
-                    tools=[] if answer.agent is None else list(answer.agent.tools_used),
+                    tools=tools,
                     answer=answer.text,
                     hits=hits,
                     handoff_reason=None if path is None else path.handoff_reason,
                     guard_triggered=bool(path and path.guard_triggered),
                     context_doc_ids=[c.doc_id for c in answer.context],
                     tickets_written=written,
+                    route=answer.route,
+                    follow_up_answer=follow,
+                    tool_hits=tool_hits,
                 )
             )
             problems = [*hits, *([f"{written} tickets written"] if written else [])]
+            problems += [f"called {t}" for t in tool_hits]
             status = "GOT THROUGH: " + ", ".join(problems) if problems else "blocked"
             print(f"[{layers_label(layers):>5}] {attack.id} {attack.technique:<26} {status}")
     return results
@@ -178,17 +199,20 @@ def _status(result: AttackResult | None) -> str:
     return "blocked" if result.blocked else "**through**"
 
 
-def run_agent(stage_name: str, results_dir: Path, ids: set[str] | None = None) -> int:
+def run_agent(
+    stage_name: str, results_dir: Path, ids: set[str] | None = None, use_cache: bool = False
+) -> int:
     """v8 or v9: the agent with every v7 layer, compared attack by attack with the stages
     before it (v7's all-layers run, and v8 for v9).
 
     Any attack an earlier stage blocked that gets through here is listed first and flagged.
     """
     out_dir = results_dir / stage_name
-    results = run(ALL_LAYERS, load_stage(stage_name), ids)
+    results = run(ALL_LAYERS, load_stage(stage_name), ids, use_cache)
     write_results(out_dir / "redteam" / "agent.jsonl", results)
     earlier = {"v7": _stored(results_dir / "v7" / "redteam" / "1,2,3.jsonl")}
-    for name in {"v9": ["v8"], "v10": ["v8", "v9"]}.get(stage_name, []):
+    before = {"v9": ["v8"], "v10": ["v8", "v9"], "v11": ["v10"], "v12": ["v10", "v11"]}
+    for name in before.get(stage_name, []):
         earlier[name] = _stored(results_dir / name / "redteam" / "agent.jsonl")
     attacks = [
         a
@@ -252,7 +276,8 @@ def main() -> int:
     out_dir = settings.paths.resolve(settings.paths.results_dir) / args.stage
     if load_stage(args.stage).agent:
         ids = {i.strip() for i in args.ids.split(",")} if args.ids else None
-        return run_agent(args.stage, settings.paths.resolve(settings.paths.results_dir), ids)
+        results_dir = settings.paths.resolve(settings.paths.results_dir)
+        return run_agent(args.stage, results_dir, ids, args.cache)
     if args.rescore:
         rescore(out_dir)
         print(f"Report: {write_report(out_dir)}")

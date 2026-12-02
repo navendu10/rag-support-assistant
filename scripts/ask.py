@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from rag_assistant.agent.graph import open_pipeline
-from rag_assistant.config import get_settings, load_stage
+from rag_assistant.config import get_settings, load_stage, with_semantic_cache
 from rag_assistant.query.describe import (
     describe_agent,
     describe_draft,
@@ -34,6 +34,7 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--stage", required=True, help="stage name, e.g. v0")
+    parser.add_argument("--no-cache", action="store_true", help="v12: don't use the semantic cache")
     parser.add_argument("--user", default="cust_uk_01", help="user_id from data/users.json")
     parser.add_argument(
         "--history-file", type=Path, help="JSON list of earlier turns (role, content)"
@@ -47,6 +48,8 @@ def main() -> int:
     retrieved chunks and timings."""
     args = parse_args()
     settings = get_settings()
+    if args.no_cache:
+        settings = with_semantic_cache(settings, False)
     init_tracing(settings, "ask")  # only if TRACING=1 (docs/tracing.md)
     users = {u.user_id: u for u in load_users(settings.paths.resolve(settings.paths.users_file))}
     if args.user not in users:

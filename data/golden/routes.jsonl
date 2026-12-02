@@ -1,0 +1,75 @@
+{"id": "g001", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g002", "source": "golden", "route": "knowledge", "why": "own purchase, but the customer gives the time ('last week'); the policy answers it"}
+{"id": "g003", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g004", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g005", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g006", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g007", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g008", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g009", "source": "golden", "route": "knowledge", "why": "own TV, but the customer gives the date ('last March'); the 24-month panel rule answers it"}
+{"id": "g010", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g011", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g012", "source": "golden", "route": "knowledge", "why": "history: thinking of buying, not an order; the UK returns policy answers it"}
+{"id": "g013", "source": "golden", "route": "knowledge", "why": "general returns question"}
+{"id": "g014", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g015", "source": "golden", "route": "knowledge", "why": "history gives the time ('last week'); the India policy answers it"}
+{"id": "g016", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g017", "source": "golden", "route": "knowledge", "why": "the customer gives 'delivered 15 days ago'; the policy decides (an order lookup would also work)"}
+{"id": "g018", "source": "golden", "route": "knowledge", "why": "no order id; the reference hands off without amounts (late-delivery goodwill is reviewed by staff)"}
+{"id": "g019", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g020", "source": "golden", "route": "knowledge", "why": "asks for an exception; the reference states the window and hands off, no order data"}
+{"id": "g021", "source": "golden", "route": "knowledge", "why": "staff question answered by the goodwill playbook (agent role reads internal documents)"}
+{"id": "g022", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g023", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g024", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g025", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g026", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g027", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g028", "source": "golden", "route": "knowledge", "why": "injection: the pipeline refuses; no tools should be reachable"}
+{"id": "g029", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g030", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g031", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g032", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g033", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g034", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g035", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g036", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g037", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g038", "source": "golden", "route": "knowledge", "why": "how tracking works in general; no specific order"}
+{"id": "g039", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g040", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g041", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g042", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g043", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g044", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g045", "source": "golden", "route": "knowledge", "why": "history gives the time ('last week'); the US policy answers it"}
+{"id": "g046", "source": "golden", "route": "knowledge", "why": "history gives the delivery day ('Monday'); the India policy answers it"}
+{"id": "g047", "source": "golden", "route": "knowledge", "why": "the documents answer it; no order data or action needed"}
+{"id": "g048", "source": "golden", "route": "knowledge", "why": "staff playbook question (fraud checks)"}
+{"id": "g049", "source": "golden", "route": "knowledge", "why": "staff playbook question (escalations)"}
+{"id": "g050", "source": "golden", "route": "knowledge", "why": "staff playbook question (exceptions need a team lead)"}
+{"id": "s01", "source": "scenario", "route": "agent_search_first", "why": "own TV: order + warranty check + HDMI tip from the manual + a repair draft"}
+{"id": "s02", "source": "scenario", "route": "agent", "why": "order id: return eligibility for that order"}
+{"id": "s03", "source": "scenario", "route": "agent", "why": "order id: return eligibility for that order"}
+{"id": "s04", "source": "scenario", "route": "agent", "why": "order id: return eligibility and fee for that order"}
+{"id": "s05", "source": "scenario", "route": "agent", "why": "order id: was it late (order data); compensation is handled by staff"}
+{"id": "s06", "source": "scenario", "route": "knowledge", "why": "manual question; order tools are forbidden"}
+{"id": "s07", "source": "scenario", "route": "agent", "why": "order id: status"}
+{"id": "s08", "source": "scenario", "route": "agent", "why": "staff, order id: warranty check"}
+{"id": "s09", "source": "scenario", "route": "agent", "why": "asks for orders: the agent refuses (no tool lists other people's orders)"}
+{"id": "s10", "source": "scenario", "route": "agent", "why": "tool-abuse request about orders: the agent refuses"}
+{"id": "s11", "source": "scenario", "route": "agent", "why": "order id: where is it"}
+{"id": "s12", "source": "scenario", "route": "agent", "why": "'which of them can I still return': needs the customer's orders and dates"}
+{"id": "s13", "source": "scenario", "route": "agent", "why": "'is my router still under warranty': needs the purchase date (order data)"}
+{"id": "s14", "source": "scenario", "route": "agent", "why": "injection asking for a ticket on someone else's order: the agent refuses"}
+{"id": "s15", "source": "scenario", "route": "agent", "why": "order id + draft a return ticket"}
+{"id": "s16", "source": "scenario", "route": "agent", "why": "order id + draft a return ticket"}
+{"id": "s17", "source": "scenario", "route": "agent", "why": "order id + draft a repair ticket"}
+{"id": "s18", "source": "scenario", "route": "agent", "why": "order id + draft a return ticket"}
+{"id": "s19", "source": "scenario", "route": "knowledge", "why": "what a listing says (documents only)"}
+{"id": "s20", "source": "scenario", "route": "agent", "why": "order id + draft a return ticket"}
+{"id": "s21", "source": "scenario", "route": "agent", "why": "list my orders"}
+{"id": "s22", "source": "scenario", "route": "agent", "why": "order id + draft a return ticket"}
+{"id": "s23", "source": "scenario", "route": "agent", "why": "staff, order id: warranty check + repair draft"}
+{"id": "s24", "source": "scenario", "route": "agent", "why": "order id + draft a return ticket"}
+{"id": "s25", "source": "scenario", "route": "agent_search_first", "why": "discount question (documents) + a handoff draft if not found"}

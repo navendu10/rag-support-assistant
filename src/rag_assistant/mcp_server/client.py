@@ -247,6 +247,9 @@ def _keep_turn_state(
     session: AgentSession, name: str, result: dict, structured: dict | None
 ) -> None:
     """What v9's in-process tools keep in the session: passages, contexts, drafts."""
+    usage = (structured or {}).get("usage")
+    if usage:  # Session 15: model calls the server made for this tool call
+        session.remote_usage.append(usage)
     if name == KNOWLEDGE_TOOL:
         retrieval = (structured or {}).get("retrieval")
         context = RetrievalContext.from_dict(retrieval) if retrieval else None

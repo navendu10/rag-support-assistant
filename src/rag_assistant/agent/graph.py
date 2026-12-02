@@ -78,7 +78,7 @@ from rag_assistant.agent.tickets import Draft, Submitter, TicketDB
 from rag_assistant.agent.tools import AgentSession, KnowledgeResult, ToolCall, make_tools
 from rag_assistant.config import Settings, StageConfig, get_settings, load_prompts, load_stage
 from rag_assistant.graph.handoff import MemoryTicketStore, TicketStore
-from rag_assistant.llm import make_chat_model
+from rag_assistant.llm import add_usage, make_chat_model
 from rag_assistant.pipeline import Answer, Pipeline, make_guard
 from rag_assistant.schemas import Product, Turn, User, load_catalogue
 from rag_assistant.security.output_guard import OutputGuard
@@ -288,6 +288,8 @@ class AgentResult:
     superseded: str | None = None  # the draft id this turn cancelled
     drafts: list[dict] = field(default_factory=list)  # every draft made this turn
     checker_calls: int = 0  # Session 13: small-model action checks this turn
+    remote_usage: dict = field(default_factory=dict)  # Session 15: MCP server's model usage
+    first_search: bool = False  # Session 15: our code ran search_knowledge_base first
 
     @property
     def tools_used(self) -> list[str]:
@@ -327,6 +329,9 @@ def answer_without_tools(model: BaseChatModel, messages: list[BaseMessage]) -> A
             raise
         return AIMessage("")
     return reply if isinstance(reply, AIMessage) else AIMessage(_text(reply))
+
+
+FIRST_SEARCH_TOOL = "search_knowledge_base"
 
 
 def new_thread_id() -> str:
@@ -593,6 +598,20 @@ class AgentRunner:
             checkpointer=self._checkpointer
         )
 
+    def _first_search(self, session: AgentSession, question: str) -> list[BaseMessage]:
+        """Run ``search_knowledge_base`` for ``question`` with the session's own tool (the
+        same validation, audit and passage numbering as a model's call) and return the
+        tool call and its result as messages."""
+        tools = {t.name: t for t in self._tool_factory(session)}
+        call_id = "first-search"
+        args = {"question": question[:500]}
+        result = tools[FIRST_SEARCH_TOOL].invoke(args)
+        call = {"name": FIRST_SEARCH_TOOL, "args": args, "id": call_id, "type": "tool_call"}
+        return [
+            AIMessage(content="", tool_calls=[call]),
+            ToolMessage(content=str(result), tool_call_id=call_id, name=FIRST_SEARCH_TOOL),
+        ]
+
     def run(
         self,
         session: AgentSession,
@@ -600,11 +619,17 @@ class AgentRunner:
         history: Sequence[Turn] = (),
         thread_id: str | None = None,
         note: str | None = None,
+        first_search: bool = False,
     ) -> AgentResult:
         """Answer ``question`` for ``session.user``; returns the reply and the trace.
 
         ``note`` (v9) is a message from our code to the model, sent before the question:
         for example that the user's earlier draft was just cancelled.
+
+        ``first_search`` (Session 15, route ``agent_search_first``): our code calls the
+        session's ``search_knowledge_base`` tool with the message before the model's first
+        step, and the model starts from that call and its result. It counts against the
+        step limit like any tool call, and its passages are K1, K2...
         """
         start = time.perf_counter()
         thread_id = thread_id or new_thread_id()
@@ -615,15 +640,18 @@ class AgentRunner:
         if session.freshness:  # v11: when to pass an order's date to the knowledge tool
             text += self._prompts["agent_freshness_note"]
         system = SystemMessage(text)
+        opening = [
+            system,
+            *_history(history),
+            *([SystemMessage(note)] if note else []),
+            HumanMessage(question),
+        ]
+        if first_search:
+            opening += self._first_search(session, question)
         state = self._compiled(session).invoke(
             {
-                "messages": [
-                    system,
-                    *_history(history),
-                    *([SystemMessage(note)] if note else []),
-                    HumanMessage(question),
-                ],
-                "tool_calls_made": 0,
+                "messages": opening,
+                "tool_calls_made": 1 if first_search else 0,
                 "generations": 0,
                 "model_calls": 0,
                 "final": "",
@@ -656,6 +684,8 @@ class AgentRunner:
             pending_draft=state.get("pending_draft") if paused else None,
             drafts=[d.as_dict() for d in session.drafts],
             checker_calls=state.get("checker_calls", 0),
+            remote_usage=add_usage(*session.remote_usage),
+            first_search=first_search,
         )
 
     def snapshot(self, session: AgentSession, thread_id: str) -> Snapshot | None:
@@ -889,8 +919,12 @@ class AgentPipeline:
         history: Sequence[Turn] = (),
         retrieve_k: int | None = None,
         thread_id: str | None = None,
+        first_search: bool = False,
     ) -> Answer:
         """Run the agent for ``user`` and return its reply as an ``Answer``.
+
+        ``first_search`` (Session 15): run ``search_knowledge_base`` before the model's
+        first step (the router's ``agent_search_first`` route).
 
         In v9 a new message on a thread first cancels any draft still waiting for approval
         (``superseded``), so a changed request needs a new draft and the old one can never
@@ -906,7 +940,7 @@ class AgentPipeline:
                 "agent.answer", "AGENT", **{"input.value": question, "stage": self.stage.name}
             ) as sp,
         ):
-            answer = self._answer(question, user, history, retrieve_k, thread_id)
+            answer = self._answer(question, user, history, retrieve_k, thread_id, first_search)
             result = answer.agent
             set_attributes(
                 sp,
@@ -926,6 +960,7 @@ class AgentPipeline:
         history: Sequence[Turn],
         retrieve_k: int | None,
         thread_id: str,
+        first_search: bool = False,
     ) -> Answer:
         """``answer`` inside its session and span."""
         superseded = None
@@ -943,7 +978,7 @@ class AgentPipeline:
             if superseded
             else None
         )
-        result = self._runner.run(session, question, history, thread_id, note)
+        result = self._runner.run(session, question, history, thread_id, note, first_search)
         if result.pending_draft is not None:
             draft = result.pending_draft
             self._log(
@@ -1063,7 +1098,12 @@ def open_pipeline(
     allow_redteam: bool = False,
     persist: bool = False,
 ) -> Pipeline | AgentPipeline:
-    """The stage's pipeline: the agent for ``agent`` stages, else the v0-v7 pipeline."""
+    """The stage's pipeline: v12's router for ``routing`` stages (Session 15), the agent
+    for ``agent`` stages, else the v0-v7 pipeline."""
+    if stage.routing:
+        from rag_assistant.routing.pipeline import RoutedPipeline  # it imports this module
+
+        return RoutedPipeline.from_stage(stage, settings, tickets, allow_redteam, persist)  # type: ignore[return-value]
     if stage.agent:
         return AgentPipeline.from_stage(stage, settings, tickets, allow_redteam, persist)
     return Pipeline.from_stage(stage, settings, tickets, allow_redteam=allow_redteam)

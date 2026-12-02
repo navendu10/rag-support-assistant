@@ -30,7 +30,7 @@ import sys
 
 from rag_assistant.agent.graph import AgentPipeline, open_pipeline
 from rag_assistant.agent.session import ChatSession
-from rag_assistant.config import get_settings, load_stage
+from rag_assistant.config import get_settings, load_stage, with_semantic_cache
 from rag_assistant.pipeline import Answer
 from rag_assistant.query.describe import (
     describe_agent,
@@ -48,6 +48,7 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--stage", required=True, help="stage name, e.g. v4")
+    parser.add_argument("--no-cache", action="store_true", help="v12: don't use the semantic cache")
     parser.add_argument("--user", default="cust_uk_01", help="user_id from data/users.json")
     parser.add_argument("--thread", help="v9: continue a saved conversation (from ask.py)")
     return parser.parse_args()
@@ -112,6 +113,8 @@ def main() -> int:
     """Run the chat loop until /quit or end of input."""
     args = parse_args()
     settings = get_settings()
+    if args.no_cache:
+        settings = with_semantic_cache(settings, False)
     init_tracing(settings, "chat")  # only if TRACING=1 (docs/tracing.md)
     users = {u.user_id: u for u in load_users(settings.paths.resolve(settings.paths.users_file))}
     if args.user not in users:
@@ -122,7 +125,7 @@ def main() -> int:
     with open_pipeline(stage, settings, persist=True) as pipeline:
         print(f"Stage {args.stage}, user {user.user_id} ({user.role}, {user.region}).")
         if stage.approval:
-            assert isinstance(pipeline, AgentPipeline)
+            assert hasattr(pipeline, "approve")  # v9-v11 agent or v12 router
             return approval_loop(pipeline, user, args.thread)
         print("Type /reset to clear the history, /quit to exit.\n")
         history: list[Turn] = []

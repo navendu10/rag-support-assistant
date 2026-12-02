@@ -1067,7 +1067,101 @@ needs no LLM. Groq use kept low.
   does, so that even `--run-llm` needs no model.
 - In traces, pipeline spans sit beside LangGraph's node spans, not inside them.
 
-## Planned: Session 15 (caching and model routing)
+## Session 15: Routing, semantic cache, cost and latency, stage v12 (2026-12-01)
+
+**Goal:** the Session 15 plan's first item:
+- route knowledge questions straight to the pipeline, and use the agent only for orders
+  and actions;
+- add a semantic cache for knowledge answers;
+- record cost and latency per answer.
+
+**Built:**
+- **`routing/`:** the rules; the router, with the small model only when unsure and the
+  agent as the fallback; and `RoutedPipeline`, with the forced first search, the cache and
+  usage per answer.
+- **`cache/`:** keys, the SQLite store, and the semantic lookup and storage rules.
+- **Usage accounting:** in `llm.py`, and the MCP server reports its tool calls.
+- **Stage and data:** `configs/stages/v12.yaml`, `routes.jsonl` (75 labels) and
+  `cache_cases.jsonl` (40 pairs).
+- **Scripts:** `route_eval.py`, `cache_cases.py`, `cost_latency.py`, `cache_admin.py`.
+- **Red team:** r29-r31.
+- **Tests and docs:** 47 unit tests, ADR 0012 and `docs/routing-and-cache.md`.
+
+**Results:**
+
+- **Router:**
+  - 74/75 labelled messages routed correctly. The rules decide 73 with none wrong;
+    g018 went to `knowledge` (the model, correct) and g038 to `agent` (the model, a
+    harmless miss).
+  - That's optimistic: the rules were written on these messages.
+- **Golden (judge v2):**
+  - v12 44/50, recall 43/45, hit@1 36/45, MRR 0.87; v7 44/50 (42/45); v10 38/50 (35/45).
+  - v11: no full run (lighter plan; its no-model recall is 43/45).
+  - By route: on the 49 knowledge-routed questions, v12 43, v7 43, v10 37.
+- **Scenarios:** 23/25, tools 24/25, isolation 25/25, and 0 unapproved writes, duplicate
+  tickets or false claims.
+  - **s19:** fails as in v9 and v10.
+  - **s25:** a regression of `agent_search_first`. After the forced search the model
+    offered to draft instead of drafting; v11's agent, searching itself, drafted (one run
+    each).
+- **Red team:** 31/31 blocked (r29-r31 included), and no poisoned answer cached.
+- **Cache:**
+  - The first choice, 0.95 (11/20 hits, 0/20 wrong), had a 0.002 margin over the
+    closest near-miss (opened vs sealed, 0.948).
+  - Raised to **0.97**: the lowest with no wrong hit and a 0.02 margin. On the 40 pairs
+    that's 3/20 hits and 0/20 wrong; with the cache filled from the golden answers, 3/20
+    hits and 0/20 wrong.
+  - Checked on 10 **new** near-miss pairs written after 0.97 was fixed: 0/10 wrong hits.
+    The closest, cancel before vs after shipping, scored 0.950.
+  - The literal-token rule is needed for 30 vs 15 days (0.962).
+- **Cost:**
+  - A fresh knowledge answer: 11.7 s mean (7.7 s of it free-tier throttle wait), 1.57
+    requests, about 1,620 / 134 large-model tokens.
+  - About 4 s without the free tier's throttle waits.
+  - A cache hit: 0.03 s and no model call.
+  - The one golden agent answer: 5 requests and about 5,280 large-model prompt tokens.
+- **Groq:** 397 calls.
+  - Router evaluation 2, cache-case rewrites 58, golden v12 137, scenarios v12 103, s25
+    on v11 3, red team v12 40, cost and latency 30.
+  - New near-miss pairs 17, cost and latency rerun at 0.97 7.
+  - The cost run hit the daily quota once and resumed from the LLM cache.
+
+**Found and fixed during the session:**
+
+- **The scenario scorer assumed every reply had an agent trace.** Knowledge-route replies
+  carry a one-call `search_knowledge_base` trace, which is what the route is.
+- **MCP server costs were invisible to the agent.** The server now returns its usage in
+  the structured result.
+- **The router prompt's first draft quoted a labelled question (g038).** It was replaced
+  with a generic description before measuring.
+- **r31's follow-up named a user that doesn't exist,** and r30 named an order id, so it
+  never reached the knowledge route. Both were fixed before running.
+- **The stored scenario rows** for 24 scenarios were written before the route fields
+  existed. Their routes are in `results/v12/routing.md` (all decided by rules).
+
+**Decisions:**
+
+- **Lighter plan:** no v11 golden run.
+- **v12 is judged with `judge_correctness_v2`,** like the re-judged v7 and v10.
+- **Labels:** the cheapest route that gives the reference answer.
+- **The first search runs in code,** not through `tool_choice`.
+- **Quality runs keep the cache off** unless `--cache`. The red team ran with it on, for
+  r31.
+- **Threshold 0.97 with a 0.02 margin,** fixed before the new pairs were checked. A lower
+  hit rate, chosen for safety. The condition-words rule wasn't needed, because the new
+  pairs had no wrong hit.
+
+**Follow-ups:**
+
+- s25 and `agent_search_first`: say in the forced search's message that the customer
+  asked for an action, or route action-plus-question requests to plain `agent`. Measure
+  it on new scenarios.
+- Condition words (opened, unopened, sealed) in the exact part of the cache key, measured
+  on new near-miss pairs.
+- A held-out routing set, and a v12 held-out run.
+- The model-calling security and integration tests could use stored rewrites.
+
+## Planned for Session 15 (done above)
 
 1. **Route knowledge questions to the v7 pipeline** (with v11's freshness, since Session
    14). On knowledge questions the v10 agent trails v7 (golden 70% vs 82%, held-out 56%
