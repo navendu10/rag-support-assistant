@@ -102,6 +102,13 @@ class Answer:
     model_text: str | None = None
     agent: object | None = None  # v8: the agent's trace (agent.graph.AgentResult)
     as_of: date | None = None  # v11: the day the freshness filter searched
+    # Session 15 (v12): the route, why, the semantic cache's outcome ("hit", "miss",
+    # "stored", "not stored: <why>", "off", or None off the knowledge route), and HTTP
+    # requests and tokens per model for this answer (routing/pipeline.py).
+    route: str | None = None
+    route_reason: str | None = None
+    cache: str | None = None
+    usage: dict = field(default_factory=dict)
 
     @property
     def rendered(self) -> str:
@@ -418,6 +425,13 @@ class Pipeline:
             },
         ):
             return freshness_filter(resolved.day)
+
+    def collections_for(self, user: User) -> list:
+        """The collections ``user``'s role reads, on that role's own connection
+        (access-control stages; Session 15: the semantic cache's knowledge-base version)."""
+        if not isinstance(self._retriever, RoleRetrievers):
+            raise ValueError(f"stage {self.stage.name} has no per-role collections")
+        return self._retriever.collections_for(user)
 
     def search_date(self, as_of: date | None) -> date | None:
         """The day freshness stages search (None for other stages): ``as_of`` if given and

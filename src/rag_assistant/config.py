@@ -117,6 +117,18 @@ class CacheSettings(BaseModel):
 
     enabled: bool = True
     path: Path = Path(".cache/llm_cache.sqlite")
+    # Session 15: the semantic cache of knowledge-route answers (cache/, v12 only).
+    # ``semantic: false`` (or --no-cache) turns it off; the threshold is chosen on
+    # data/golden/cache_cases.jsonl (docs/routing-and-cache.md).
+    semantic: bool = True
+    semantic_path: Path = Path(".cache/semantic_cache.sqlite")
+    semantic_threshold: float = Field(default=0.97, gt=0.0, le=1.0)
+
+    @property
+    def resolved_semantic_path(self) -> Path:
+        """Absolute semantic-cache path (relative paths are under the project root)."""
+        p = self.semantic_path
+        return p if p.is_absolute() else PROJECT_ROOT / p
 
     @property
     def resolved_path(self) -> Path:
@@ -294,6 +306,11 @@ def load_settings(
     return _Settings()
 
 
+def with_semantic_cache(settings: Settings, on: bool) -> Settings:
+    """``settings`` with the semantic cache (Session 15) switched on or off for this run."""
+    return settings.model_copy(update={"cache": settings.cache.model_copy(update={"semantic": on})})
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Return the process-wide settings, loading them on first use."""
@@ -453,6 +470,11 @@ class StageConfig(BaseModel):
     # allow incremental re-ingestion. Written at ingestion, so the stage needs its own
     # collections (retrieval/freshness.py, ingestion/freshness.py, ADR 0011).
     freshness: bool = False
+    # Session 15: a router sends each message to the knowledge pipeline, the agent, or the
+    # agent with a first search; knowledge answers may come from the semantic cache
+    # (routing/, cache/, ADR 0012).
+    routing: bool = False
+    semantic_cache: bool = False
     top_k: int = Field(gt=0, le=50)
 
     @model_validator(mode="after")
@@ -555,11 +577,20 @@ class StageConfig(BaseModel):
     @model_validator(mode="after")
     def _freshness_settings(self) -> StageConfig:
         """``freshness`` writes validity dates and merged sources at ingestion, so it needs
-        its own per-audience collections (access control, no ``index:`` reuse)."""
+        per-audience collections built by a freshness stage: its own, or (Session 15) a
+        freshness stage's through ``index:`` (``check_index_owner`` checks the owner)."""
         if self.freshness and not self.access_control:
             raise ValueError("freshness: true needs access_control: true")
-        if self.freshness and self.index is not None:
-            raise ValueError("freshness: true needs its own collections (drop index:)")
+        return self
+
+    @model_validator(mode="after")
+    def _routing_settings(self) -> StageConfig:
+        """Routing chooses between the pipeline and the agent, so it needs the agent; the
+        semantic cache stores knowledge-route answers, so it needs routing."""
+        if self.routing and not self.agent:
+            raise ValueError("routing: true needs agent: true")
+        if self.semantic_cache and not self.routing:
+            raise ValueError("semantic_cache: true needs routing: true (knowledge route only)")
         return self
 
     @property
@@ -644,6 +675,11 @@ def check_index_owner(stage: StageConfig, stages_dir: Path = STAGES_DIR) -> None
     if owner.access_control != stage.access_control:
         raise ValueError(
             f"{stage.name} reuses {stage.index}, but only one of them has access_control"
+        )
+    if owner.freshness != stage.freshness:
+        raise ValueError(
+            f"{stage.name} reuses {stage.index}, but only one of them has freshness "
+            "(validity dates and merged sources are written at ingestion)"
         )
     differ = [f for f in INGESTION_FIELDS if getattr(owner, f) != getattr(stage, f)]
     if owner.sanitizes != stage.sanitizes:

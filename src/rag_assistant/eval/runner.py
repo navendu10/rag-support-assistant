@@ -249,6 +249,10 @@ def evaluate_item(
         fixed_message=(answer.grounded is not None or answer.agent is not None)
         and answer.model_text is None,
         agent=agent_record(answer),
+        route=answer.route,
+        route_reason=answer.route_reason,
+        cache=answer.cache,
+        usage=answer.usage or None,
     )
     if pipeline.stage.grounding:
         row = row.model_copy(

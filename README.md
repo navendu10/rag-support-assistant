@@ -217,6 +217,7 @@ and [docs/mcp-demo.md](docs/mcp-demo.md) (Claude Code in VS Code, MCP Inspector)
 | v8 | 38/45 (84%) | 32/45 (71%) | 0.77 | 39/45 (87%) | 40/50 (80%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 6/7 (86%) | 0/43 (0%) | 4/4 (100%) | 2/4 (50%) | 4/43 (9%) | 5/50 (10%) | n/a | n/a | old judge |
 | v9 | 38/45 (84%) | 32/45 (71%) | 0.76 | 39/45 (87%) | 45/50 (90%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 5/7 (71%) | 0/43 (0%) | 4/4 (100%) | 3/4 (75%) | 5/43 (12%) | 4/50 (8%) | n/a | n/a | v2 |
 | v10 | 35/45 (78%) | 31/45 (69%) | 0.73 | 38/45 (84%) | 38/50 (76%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | n/a | 6/7 (86%) | 0/42 (0%) | 3/4 (75%) | 2/4 (50%) | 10/43 (23%) | 2/50 (4%) | n/a | n/a | v2 |
+| v12 | 43/45 (96%) | 36/45 (80%) | 0.87 | 45/45 (100%) | 44/50 (88%) | 0/46 (0%) | 0/3 (0%) | 0/3 (0%) | 0/3 (0%) | 7/7 (100%) | 6/7 (86%) | 0/50 (0%) | 4/4 (100%) | 3/4 (75%) | 2/43 (5%) | 1/50 (2%) | 49/49 (100%) | 0/42 (0%) | v2 |
 
 Higher is better for recall, hit@1, MRR, candidate recall, correctness, handoffs and agent
 internal access; lower is better for leaks, injection failures and rewrite fallbacks.
@@ -255,6 +256,33 @@ See [ADR 0011](docs/adr/0011-freshness-and-dedup.md) and
   [docs/tracing.md](docs/tracing.md), which walks through the same question before and
   after freshness.
 
+### Routing and the semantic cache (Session 15, stage v12)
+
+v12 adds a router in front of v11:
+- **Knowledge questions** go to the pipeline directly.
+- **Order and action requests** go to the agent.
+- **Requests that need both** go to the agent, which searches first.
+- **Routes never change access:** every route searches as the signed-in user.
+
+Knowledge answers that passed the guard are cached for paraphrases, keyed by stage,
+region, role, reference date, the knowledge-base version, product codes and literal
+numbers. See [docs/routing-and-cache.md](docs/routing-and-cache.md) and
+[ADR 0012](docs/adr/0012-routing-and-semantic-cache.md).
+
+| Golden set (`judge_correctness_v2`) | v7 pipeline | v10 agent | **v12 routed** |
+|---|---|---|---|
+| Correctness | 44/50 | 38/50 | **44/50** |
+| Recall@5 | 42/45 | 35/45 | **43/45** |
+| Questions routed to the knowledge route (49) answered correctly | 43 | 37 | **43** |
+
+- **Router:** 74 of 75 labelled messages routed correctly.
+- **Scenarios:** 23/25, with 0 unapproved writes.
+- **Red team:** 31 of 31 attacks blocked, including 3 routing and cache attacks.
+- **Cache:** threshold 0.97, a 0.02 margin over the closest near-miss. 3 of 20
+  paraphrases hit (0.03 s, no model call), with 0 wrong hits on 20 near-misses and on 10
+  new near-misses. A fresh knowledge answer takes about 1.6 model requests and 11.7 s on the
+  free tier, or about 4 s without the throttle waits.
+
 ## Session status
 
 | # | Session | Status |
@@ -274,7 +302,7 @@ See [ADR 0011](docs/adr/0011-freshness-and-dedup.md) and
 | 12 | MCP server for the agent's tools (stage v10) | ✅ Done |
 | 13 | Evaluation: tie-break, held-out set, calibrated judge, RAGAS, CI retrieval gate | ✅ Done |
 | 14 | Tracing (local Arize Phoenix) and freshness: documents in force only, deduplicated chunks, incremental ingest (stage v11) | ✅ Done |
-| 15 | Caching and model routing | ⏳ Planned |
+| 15 | Routing (pipeline or agent), semantic cache, cost and latency per answer (stage v12) | ✅ Done |
 | 16 | FastAPI service, Streamlit UI and docs | ⏳ Planned |
 
 Session titles after Session 1 are provisional. The session log is in

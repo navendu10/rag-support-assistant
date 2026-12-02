@@ -176,6 +176,14 @@ class RoleRetrievers:
             self._retrievers[user.role] = self._build(user.role)
         return self._retrievers[user.role]
 
+    def collections_for(self, user: User) -> list:
+        """The collections ``user``'s role reads, on that role's own connection (Session
+        15: the semantic cache's knowledge-base version uses the role's own key)."""
+        self.for_user(user)
+        client = self._clients[user.role]
+        names = self._stage.audience_collections
+        return [client.collections.get(names[a]) for a in ROLE_AUDIENCES[user.role]]
+
     def _build(self, role: Role) -> Retriever:
         """Open ``role``'s connection and build one retriever per collection it may read."""
         client = self._opener(key_for_role(role, self._settings))

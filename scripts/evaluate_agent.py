@@ -21,8 +21,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from rag_assistant.agent.graph import AgentPipeline
-from rag_assistant.config import get_settings, load_stage
+from rag_assistant.agent.graph import open_pipeline
+from rag_assistant.config import get_settings, load_stage, with_semantic_cache
 from rag_assistant.eval.agent_eval import ScenarioResult, render_report, run_scenario
 from rag_assistant.eval.run_lock import single_run
 from rag_assistant.eval.runner import make_judge
@@ -37,6 +37,11 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--stage", default="v8", help="an agent stage")
+    parser.add_argument(
+        "--cache",
+        action="store_true",
+        help="v12: use the semantic cache (off by default, so quality runs answer fresh)",
+    )
     parser.add_argument("--ids", help="comma-separated scenario ids (default: all)")
     return parser.parse_args()
 
@@ -52,6 +57,7 @@ def main() -> int:
     """Run the scenarios, score them and write the report."""
     args = parse_args()
     settings = get_settings()
+    settings = with_semantic_cache(settings, args.cache)
     init_tracing(settings, "evaluate_agent")  # only if TRACING=1 (docs/tracing.md)
     stage = load_stage(args.stage)
     if not stage.agent:
@@ -76,7 +82,7 @@ def main() -> int:
             )
         }
     results = []
-    with AgentPipeline.from_stage(stage, settings, MemoryTicketStore()) as pipeline:
+    with open_pipeline(stage, settings, MemoryTicketStore()) as pipeline:  # v12: routed
         for scenario in scenarios:
             if wanted is not None and scenario.id not in wanted:
                 if scenario.id in stored:

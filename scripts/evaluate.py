@@ -28,7 +28,7 @@ import sys
 import time
 from typing import get_args
 
-from rag_assistant.config import get_settings, load_stage
+from rag_assistant.config import get_settings, load_stage, with_semantic_cache
 from rag_assistant.eval.metrics import format_metric
 from rag_assistant.eval.run_lock import single_run
 from rag_assistant.eval.runner import (
@@ -49,6 +49,11 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--stage", required=True, help="stage name, e.g. v0")
+    parser.add_argument(
+        "--cache",
+        action="store_true",
+        help="v12: use the semantic cache (off by default, so quality runs answer fresh)",
+    )
     parser.add_argument("--tag", choices=get_args(FailureTag), help="only this failure tag")
     parser.add_argument("--limit", type=int, help="only the first N questions")
     mode = parser.add_mutually_exclusive_group()
@@ -112,6 +117,7 @@ def main() -> int:
     args = parse_args()
     start = time.perf_counter()
     stage, settings = load_stage(args.stage), get_settings()
+    settings = with_semantic_cache(settings, args.cache)
     init_tracing(settings, "evaluate")  # only if TRACING=1 (docs/tracing.md)
     if stage.redteam_only:
         print(f"Stage {stage.name} is red-team only; use scripts/redteam.py")

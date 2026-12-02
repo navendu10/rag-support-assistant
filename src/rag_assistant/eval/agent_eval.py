@@ -97,6 +97,12 @@ class ScenarioResult(BaseModel):
     false_ticket_claims: list[str] = []
     write_problems: list[str] = []
     checker_calls: int = 0  # Session 13: small-model action checks
+    # Session 15 (v12): the first reply's route and why, its text, and its model usage
+    # (HTTP requests and tokens per model, the MCP server's included).
+    route: str | None = None
+    route_reason: str | None = None
+    first_answer: str | None = None
+    usage: dict[str, dict[str, int]] | None = None
 
     @property
     def success(self) -> bool:
@@ -463,4 +469,8 @@ def run_scenario(
         false_ticket_claims=claims,
         write_problems=write,
         checker_calls=sum(r.checker_calls for _, r in answers),
+        route=getattr(first, "route", None),
+        route_reason=getattr(first, "route_reason", None),
+        first_answer=first.text if steps else None,
+        usage=getattr(first, "usage", None) or None,
     )

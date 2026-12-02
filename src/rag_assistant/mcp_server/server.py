@@ -64,6 +64,7 @@ from rag_assistant.agent.tools import (
     KnowledgeResult,
     specs_for,
 )
+from rag_assistant.llm import usage_since, usage_snapshot
 from rag_assistant.schemas import Product, User, load_catalogue, load_users
 from rag_assistant.tracing.setup import flush_tracing
 from rag_assistant.tracing.spans import continued, span
@@ -113,6 +114,7 @@ class Backend:
         so this call's spans join the agent's trace (``tracing/spans.py``).
         """
         session_id = str((meta or {}).get("session_id") or self.session_id)
+        before = usage_snapshot()
         attributes = {
             "tool.name": name,
             "mcp.server": SERVER_NAME,
@@ -126,7 +128,12 @@ class Backend:
                 using_session(session_id),
                 span(f"mcp.{name}", "TOOL", **attributes),
             ):
-                return self._call(name, arguments)
+                result = self._call(name, arguments)
+            # Session 15: the model calls this tool made in this process, for the
+            # agent's cost per answer (structured content only; the model never sees it)
+            if result.structuredContent is not None:
+                result.structuredContent["usage"] = usage_since(before)
+            return result
         finally:
             flush_tracing()  # this process may be stopped before the next batch export
 

@@ -138,12 +138,24 @@ def usage_tokens(content: bytes) -> int | None:
         return None
 
 
+def usage_split(content: bytes) -> tuple[int, int]:
+    """(prompt, completion) tokens reported in a response body; (0, 0) if absent."""
+    try:
+        usage = json.loads(content)["usage"]
+        return int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return 0, 0
+
+
 @dataclass
 class TransportStats:
-    """Running totals for one model: HTTP attempts and seconds spent waiting."""
+    """Running totals for one model: HTTP attempts, seconds spent waiting, and the
+    prompt and completion tokens Groq reported (Session 15: cost per answer)."""
 
     requests: int = 0
     wait_seconds: float = 0.0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
 
 
 _STATS: dict[str, TransportStats] = {}
@@ -154,6 +166,43 @@ def transport_stats(model: str) -> TransportStats:
     """The shared counters for ``model`` (created on first use)."""
     with _STATS_LOCK:
         return _STATS.setdefault(model, TransportStats())
+
+
+# model -> {"requests": n, "prompt_tokens": n, "completion_tokens": n}
+ModelUsage = dict[str, dict[str, int]]
+USAGE_FIELDS = ("requests", "prompt_tokens", "completion_tokens")
+
+
+def usage_snapshot() -> ModelUsage:
+    """Every model's counters now (pair with ``usage_since``)."""
+    with _STATS_LOCK:
+        return {m: {f: int(getattr(s, f)) for f in USAGE_FIELDS} for m, s in _STATS.items()}
+
+
+def usage_since(before: ModelUsage) -> ModelUsage:
+    """HTTP requests and tokens per model since ``before`` (models with none left out).
+
+    Cached LLM calls make no request, so they cost nothing here.
+    """
+    now = usage_snapshot()
+    delta: ModelUsage = {}
+    for model, counts in now.items():
+        base = before.get(model, {})
+        diff = {f: counts[f] - base.get(f, 0) for f in USAGE_FIELDS}
+        if any(diff.values()):
+            delta[model] = diff
+    return delta
+
+
+def add_usage(*parts: ModelUsage) -> ModelUsage:
+    """The sum of several usage records (for example agent and MCP server)."""
+    total: ModelUsage = {}
+    for part in parts:
+        for model, counts in part.items():
+            row = total.setdefault(model, dict.fromkeys(USAGE_FIELDS, 0))
+            for f in USAGE_FIELDS:
+                row[f] += int(counts.get(f, 0))
+    return total
 
 
 @dataclass
@@ -223,6 +272,9 @@ class ThrottledTransport(httpx.BaseTransport):
             content = response.read()
             response.close()
             self._limiter.record(event, usage_tokens(content) or estimate)
+            prompt, completion = usage_split(content)
+            self._stats.prompt_tokens += prompt
+            self._stats.completion_tokens += completion
             last_try = attempt == self._policy.max_retries
             if response.status_code not in RETRYABLE_STATUS or last_try:
                 return _rebuild(response, content, request)

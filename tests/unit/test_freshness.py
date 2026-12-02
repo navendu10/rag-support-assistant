@@ -20,7 +20,7 @@ from rag_assistant.agent.tools import (
     search_knowledge_base,
     specs_for,
 )
-from rag_assistant.config import load_stage
+from rag_assistant.config import check_index_owner, load_stage
 from rag_assistant.retrieval.freshness import (
     FOREVER,
     Validity,
@@ -190,11 +190,13 @@ def test_only_v11_offers_as_of() -> None:
     assert load_stage("v11").freshness and not load_stage("v10").freshness
 
 
-def test_freshness_needs_its_own_collections() -> None:
-    """freshness writes validity at ingestion: no index reuse, access control on."""
+def test_freshness_needs_a_freshness_built_index() -> None:
+    """freshness writes validity at ingestion: a reused index must come from a freshness
+    stage (Session 15: v12 reuses Chunks_v11; v7's index has no validity dates)."""
     v11 = load_stage("v11")
-    with pytest.raises(ValueError, match="own collections"):
-        v11.model_validate({**v11.model_dump(), "index": "Chunks_v7"})
+    reusing_v7 = v11.model_validate({**v11.model_dump(), "name": "v11x", "index": "Chunks_v7"})
+    with pytest.raises(ValueError, match="freshness"):
+        check_index_owner(reusing_v7)
     assert v11.audience_collections == {
         "public": "Chunks_v11_public",
         "internal": "Chunks_v11_internal",

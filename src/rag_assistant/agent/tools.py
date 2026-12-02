@@ -156,6 +156,9 @@ class AgentSession:
     contexts: list = field(default_factory=list)
     # Session 14 (v11): the knowledge tool takes an order's date (``as_of``).
     freshness: bool = False
+    # Session 15: model usage the MCP server reported for this turn's tool calls (its
+    # rewrites and answers run in that process), added to the turn's cost.
+    remote_usage: list = field(default_factory=list)
 
     @property
     def today(self) -> date:

@@ -37,6 +37,9 @@ data/redteam/              prompt-injection attacks for scripts/redteam.py (comm
 data/golden/agent_scenarios.jsonl  agent conversations for scripts/evaluate_agent.py
 data/golden/heldout.jsonl  held-out questions (frozen by heldout.lock; one run per stage, never tuned)
 data/golden/judge_labels.jsonl  hand labels from scripts/label_answers.py
+data/golden/routes.jsonl   the correct route for the 50 golden questions and 25 scenarios
+data/golden/cache_cases.jsonl  40 pairs: paraphrases that should hit, near-misses that must miss
+data/golden/cache_cases_check.jsonl  10 near-misses written after the threshold was fixed (check only)
 data/users.json            test users (committed)
 src/rag_assistant/
   config.py                typed settings (YAML < .env < env vars)
@@ -73,6 +76,12 @@ src/rag_assistant/
   eval/retrieval_check.py  no-LLM retrieval checks: recall@5, leaks, stale/duplicates in top 5,
                            vector-index self-check (CI gate, freshness metrics, ingest --changed)
   eval/incremental_check.py  incremental re-ingest trial on temporary collections
+  routing/                 v12: rules (order id, order list, action, dated "still"), router
+                           (rules first, small model when unsure, agent fallback; never sees
+                           the user), pipeline (RoutedPipeline: knowledge / agent /
+                           agent_search_first, the cache, cost per answer)
+  cache/                   v12: keys (scope, knowledge-base version, product codes, literal
+                           tokens), store (SQLite), semantic (lookup, what may be stored)
   tracing/                 Session 14: setup (TRACING=1, local Phoenix only, OpenInference), spans (our
                            spans, MCP _meta trace context), redact (no keys in any span)
   agent/                   v8: rules (business rules, date arithmetic), orders (read-only SQLite,
@@ -158,6 +167,13 @@ python scripts/ingest.py --stage v11 --changed      # only changed documents, th
 python scripts/freshness_metrics.py [--skip-trial]  # v10 vs v11 stale/duplicates, no LLM -> results/v11/
 docker compose --profile tracing up -d              # Arize Phoenix on http://localhost:6006
 $env:TRACING = "1"; python scripts/ask.py --stage v11 --user cust_uk_01 "..."   # traced (docs/tracing.md)
+python scripts/route_eval.py [--no-llm]           # router accuracy on routes.jsonl -> results/v12/routing.md
+python scripts/cache_cases.py                     # cache threshold on cache_cases.jsonl (rewrites only)
+python scripts/cache_cases.py --check data/golden/cache_cases_check.jsonl   # untouched set, configured threshold
+python scripts/cost_latency.py                    # per route, with and without the cache -> results/v12/
+python scripts/cache_admin.py --stats | --clear   # the semantic cache (.cache/semantic_cache.sqlite)
+python scripts/evaluate.py --stage v12            # quality runs keep the semantic cache off (--cache: on)
+python scripts/redteam.py --stage v12 --cache     # 31 attacks, incl. routing and cache poisoning
 python scripts/label_answers.py [--list]            # hand labels for 40 stored answers, no LLM
 python scripts/freeze_heldout.py                    # once: lock data/golden/heldout.jsonl by hash
 python scripts/evaluate.py --stage v9 --heldout     # the held-out set: once per stage, never for tuning
