@@ -14,6 +14,9 @@ questions to the agent, a semantic cache answers paraphrases, and everything is 
 locally and served through a FastAPI service and a Streamlit UI. Everything runs on free,
 open-source tools and Groq's free tier.
 
+**Write-up on Medium:** [Our RAG bot invented a student discount: 7 production failures
+and the concepts that fixed them](https://medium.com/@navendu.vyas10/our-rag-bot-invented-a-student-discount-7-production-failures-and-the-concepts-that-fixed-them-2f50511ac500)
+
 ![The Streamlit UI: a return request routed to the agent, with a ticket draft waiting for approval](docs/images/ui.png)
 
 *Oliver (a demo UK customer) asks to return opened earbuds. The router sends the request
