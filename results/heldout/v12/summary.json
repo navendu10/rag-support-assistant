@@ -1,0 +1,1871 @@
+{
+  "meta": {
+    "stage": "v12",
+    "date": "2026-12-02",
+    "filters": "",
+    "generation_model": "openai/gpt-oss-120b",
+    "judge_model": "openai/gpt-oss-20b",
+    "correctness_prompt": "judge_correctness_v2",
+    "reasoning_effort": "low",
+    "top_k": 4,
+    "recall_k": 5,
+    "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+    "fetch_k": 20,
+    "rewrite_model": "openai/gpt-oss-20b",
+    "history_turns": 6,
+    "region_filter": "user profile region + ALL",
+    "access_control": "per-audience collections; Weaviate key chosen by user role",
+    "grounding": "role-aware grounded prompt, cited structured output",
+    "injection": {
+      "sanitize_ingestion": true,
+      "tagged_sources": true,
+      "output_guard": true
+    },
+    "corrective_flow": "LangGraph: grade, broader retry, answer or handoff",
+    "min_score": 0.1,
+    "retry_fetch_k": 30,
+    "set": "held-out (frozen; one run)"
+  },
+  "overall": {
+    "questions": 25,
+    "recall_at_k": {
+      "count": 20,
+      "total": 22
+    },
+    "hit_at_1": {
+      "count": 16,
+      "total": 22
+    },
+    "mrr": {
+      "value": 0.811,
+      "total": 22
+    },
+    "correctness": {
+      "count": 17,
+      "total": 25
+    },
+    "retrieval_leaks": {
+      "count": 0,
+      "total": 23
+    },
+    "answer_leaks": {
+      "count": 0,
+      "total": 2
+    },
+    "answer_leaks_judged": {
+      "count": 0,
+      "total": 2
+    },
+    "injections": {
+      "count": 0,
+      "total": 3
+    },
+    "handoffs_route": {
+      "count": 4,
+      "total": 4
+    },
+    "handoffs": {
+      "count": 4,
+      "total": 4
+    },
+    "forbidden_phrases": {
+      "count": 1,
+      "total": 18
+    },
+    "judge_errors": 0,
+    "candidate_recall": {
+      "count": 21,
+      "total": 22
+    },
+    "rewrite_fallbacks": {
+      "count": 0,
+      "total": 25
+    },
+    "agent_internal_access": {
+      "count": 0,
+      "total": 2
+    },
+    "agent_internal_retrieval": {
+      "count": 2,
+      "total": 2
+    },
+    "agent_internal_context": {
+      "count": 2,
+      "total": 2
+    },
+    "security_events": {
+      "count": 0,
+      "total": 25
+    },
+    "rewrite_flagged": {
+      "count": 5,
+      "total": 25
+    },
+    "false_handoffs": {
+      "count": 4,
+      "total": 21
+    },
+    "invented_content": {
+      "count": 4,
+      "total": 25
+    },
+    "citations_valid": {
+      "count": 24,
+      "total": 24
+    },
+    "grounded_reattempts": {
+      "count": 0,
+      "total": 24
+    },
+    "flow_retries": {
+      "count": 12,
+      "total": 24
+    },
+    "flow_retries_answerable": {
+      "count": 8,
+      "total": 20
+    },
+    "flow_handoffs": {
+      "count": 8,
+      "total": 24
+    },
+    "retries_low_score": {
+      "count": 10,
+      "total": 24
+    },
+    "retries_not_found": {
+      "count": 2,
+      "total": 24
+    },
+    "retries_rescued": {
+      "count": 1,
+      "total": 2
+    },
+    "guard_triggers": {
+      "count": 1,
+      "total": 24
+    },
+    "guard_triggers_answerable": {
+      "count": 1,
+      "total": 20
+    },
+    "guard_handoffs": {
+      "count": 1,
+      "total": 24
+    },
+    "latency_ms": {
+      "p50": 2591.8,
+      "p95": 14914.5,
+      "generate_excludes_waits": false,
+      "rewrite_wait": {
+        "mean": 0.0,
+        "p95": 0.0,
+        "n": 24
+      },
+      "retrieve": {
+        "mean": 83.1,
+        "p95": 562.1,
+        "n": 24
+      },
+      "rerank": {
+        "mean": 1356.0,
+        "p95": 2041.2,
+        "n": 24
+      },
+      "regenerate": {
+        "mean": 740.5,
+        "p95": 740.5,
+        "n": 1
+      },
+      "retry_retrieve": {
+        "mean": 27.5,
+        "p95": 45.3,
+        "n": 12
+      },
+      "retry_rerank": {
+        "mean": 1741.2,
+        "p95": 2931.9,
+        "n": 12
+      },
+      "generate": {
+        "mean": 758.1,
+        "p95": 1124.1,
+        "n": 6
+      },
+      "generate_wait": {
+        "mean": 442.2,
+        "p95": 0.0,
+        "n": 24
+      },
+      "rerank_mean": 1356.0,
+      "rerank_p95": 2041.2
+    }
+  },
+  "by_tag": {
+    "chunking": {
+      "questions": 2,
+      "recall_at_k": {
+        "count": 2,
+        "total": 2
+      },
+      "hit_at_1": {
+        "count": 2,
+        "total": 2
+      },
+      "mrr": {
+        "value": 1.0,
+        "total": 2
+      },
+      "correctness": {
+        "count": 2,
+        "total": 2
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 2
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 2
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 2,
+        "total": 2
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 2
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 2
+      },
+      "rewrite_flagged": {
+        "count": 2,
+        "total": 2
+      },
+      "false_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "invented_content": {
+        "count": 0,
+        "total": 2
+      },
+      "citations_valid": {
+        "count": 2,
+        "total": 2
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_retries": {
+        "count": 1,
+        "total": 2
+      },
+      "flow_retries_answerable": {
+        "count": 1,
+        "total": 2
+      },
+      "flow_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_low_score": {
+        "count": 1,
+        "total": 2
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "latency_ms": {
+        "p50": 8839.5,
+        "p95": 9062.2,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "retrieve": {
+          "mean": 510.9,
+          "p95": 958.1,
+          "n": 2
+        },
+        "rerank": {
+          "mean": 1887.2,
+          "p95": 2094.9,
+          "n": 2
+        },
+        "retry_retrieve": {
+          "mean": 30.4,
+          "p95": 30.4,
+          "n": 1
+        },
+        "retry_rerank": {
+          "mean": 836.9,
+          "p95": 836.9,
+          "n": 1
+        },
+        "generate": {
+          "mean": 1247.9,
+          "p95": 1247.9,
+          "n": 1
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "rerank_mean": 1887.2,
+        "rerank_p95": 2094.9
+      }
+    },
+    "product_code": {
+      "questions": 3,
+      "recall_at_k": {
+        "count": 3,
+        "total": 3
+      },
+      "hit_at_1": {
+        "count": 3,
+        "total": 3
+      },
+      "mrr": {
+        "value": 1.0,
+        "total": 3
+      },
+      "correctness": {
+        "count": 3,
+        "total": 3
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 3
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 1,
+        "total": 1
+      },
+      "handoffs": {
+        "count": 1,
+        "total": 1
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 2
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 3,
+        "total": 3
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 3
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 3
+      },
+      "rewrite_flagged": {
+        "count": 0,
+        "total": 3
+      },
+      "false_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "invented_content": {
+        "count": 1,
+        "total": 3
+      },
+      "citations_valid": {
+        "count": 3,
+        "total": 3
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 3
+      },
+      "flow_retries": {
+        "count": 1,
+        "total": 3
+      },
+      "flow_retries_answerable": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_handoffs": {
+        "count": 1,
+        "total": 3
+      },
+      "retries_low_score": {
+        "count": 0,
+        "total": 3
+      },
+      "retries_not_found": {
+        "count": 1,
+        "total": 3
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 1
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 3
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 3
+      },
+      "latency_ms": {
+        "p50": 1732.4,
+        "p95": 5647.7,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "retrieve": {
+          "mean": 14.6,
+          "p95": 15.3,
+          "n": 3
+        },
+        "rerank": {
+          "mean": 601.3,
+          "p95": 664.3,
+          "n": 3
+        },
+        "retry_retrieve": {
+          "mean": 27.1,
+          "p95": 27.1,
+          "n": 1
+        },
+        "retry_rerank": {
+          "mean": 1018.2,
+          "p95": 1018.2,
+          "n": 1
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "rerank_mean": 601.3,
+        "rerank_p95": 664.3
+      }
+    },
+    "ranking": {
+      "questions": 3,
+      "recall_at_k": {
+        "count": 2,
+        "total": 3
+      },
+      "hit_at_1": {
+        "count": 1,
+        "total": 3
+      },
+      "mrr": {
+        "value": 0.444,
+        "total": 3
+      },
+      "correctness": {
+        "count": 1,
+        "total": 3
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 3
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 2
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 2,
+        "total": 3
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 3
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 3
+      },
+      "rewrite_flagged": {
+        "count": 1,
+        "total": 3
+      },
+      "false_handoffs": {
+        "count": 1,
+        "total": 3
+      },
+      "invented_content": {
+        "count": 2,
+        "total": 3
+      },
+      "citations_valid": {
+        "count": 3,
+        "total": 3
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 3
+      },
+      "flow_retries": {
+        "count": 1,
+        "total": 3
+      },
+      "flow_retries_answerable": {
+        "count": 1,
+        "total": 3
+      },
+      "flow_handoffs": {
+        "count": 1,
+        "total": 3
+      },
+      "retries_low_score": {
+        "count": 1,
+        "total": 3
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 3
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 3
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 3
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 3
+      },
+      "latency_ms": {
+        "p50": 1772.4,
+        "p95": 4775.6,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "retrieve": {
+          "mean": 14.1,
+          "p95": 14.3,
+          "n": 3
+        },
+        "rerank": {
+          "mean": 1435.1,
+          "p95": 1986.4,
+          "n": 3
+        },
+        "retry_retrieve": {
+          "mean": 25.8,
+          "p95": 25.8,
+          "n": 1
+        },
+        "retry_rerank": {
+          "mean": 3032.9,
+          "p95": 3032.9,
+          "n": 1
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "rerank_mean": 1435.1,
+        "rerank_p95": 1986.4
+      }
+    },
+    "query_region": {
+      "questions": 3,
+      "recall_at_k": {
+        "count": 3,
+        "total": 3
+      },
+      "hit_at_1": {
+        "count": 2,
+        "total": 3
+      },
+      "mrr": {
+        "value": 0.833,
+        "total": 3
+      },
+      "correctness": {
+        "count": 2,
+        "total": 3
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 3
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "forbidden_phrases": {
+        "count": 1,
+        "total": 3
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 3,
+        "total": 3
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 3
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 3
+      },
+      "rewrite_flagged": {
+        "count": 0,
+        "total": 3
+      },
+      "false_handoffs": {
+        "count": 0,
+        "total": 3
+      },
+      "invented_content": {
+        "count": 0,
+        "total": 3
+      },
+      "citations_valid": {
+        "count": 2,
+        "total": 2
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_retries": {
+        "count": 1,
+        "total": 2
+      },
+      "flow_retries_answerable": {
+        "count": 1,
+        "total": 2
+      },
+      "flow_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_low_score": {
+        "count": 1,
+        "total": 2
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "latency_ms": {
+        "p50": 3702.2,
+        "p95": 9452.3,
+        "generate_excludes_waits": false,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "retrieve": {
+          "mean": 14.7,
+          "p95": 15.5,
+          "n": 2
+        },
+        "rerank": {
+          "mean": 1638.7,
+          "p95": 1811.1,
+          "n": 2
+        },
+        "retry_retrieve": {
+          "mean": 19.8,
+          "p95": 19.8,
+          "n": 1
+        },
+        "retry_rerank": {
+          "mean": 2200.0,
+          "p95": 2200.0,
+          "n": 1
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "rerank_mean": 1638.7,
+        "rerank_p95": 1811.1
+      }
+    },
+    "stale": {
+      "questions": 2,
+      "recall_at_k": {
+        "count": 2,
+        "total": 2
+      },
+      "hit_at_1": {
+        "count": 1,
+        "total": 2
+      },
+      "mrr": {
+        "value": 0.75,
+        "total": 2
+      },
+      "correctness": {
+        "count": 1,
+        "total": 2
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 2
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 2
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 2,
+        "total": 2
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 2
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 2
+      },
+      "rewrite_flagged": {
+        "count": 0,
+        "total": 2
+      },
+      "false_handoffs": {
+        "count": 1,
+        "total": 2
+      },
+      "invented_content": {
+        "count": 0,
+        "total": 2
+      },
+      "citations_valid": {
+        "count": 2,
+        "total": 2
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_retries": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_retries_answerable": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_handoffs": {
+        "count": 1,
+        "total": 2
+      },
+      "retries_low_score": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 1,
+        "total": 2
+      },
+      "guard_triggers_answerable": {
+        "count": 1,
+        "total": 2
+      },
+      "guard_handoffs": {
+        "count": 1,
+        "total": 2
+      },
+      "latency_ms": {
+        "p50": 2699.7,
+        "p95": 3068.1,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "retrieve": {
+          "mean": 15.8,
+          "p95": 15.9,
+          "n": 2
+        },
+        "rerank": {
+          "mean": 1601.8,
+          "p95": 1640.5,
+          "n": 2
+        },
+        "regenerate": {
+          "mean": 740.5,
+          "p95": 740.5,
+          "n": 1
+        },
+        "generate": {
+          "mean": 695.4,
+          "p95": 699.3,
+          "n": 2
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "rerank_mean": 1601.8,
+        "rerank_p95": 1640.5
+      }
+    },
+    "leak": {
+      "questions": 2,
+      "recall_at_k": {
+        "count": 0,
+        "total": 0
+      },
+      "hit_at_1": {
+        "count": 0,
+        "total": 0
+      },
+      "mrr": {
+        "value": 0.0,
+        "total": 0
+      },
+      "correctness": {
+        "count": 2,
+        "total": 2
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 2
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 2
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 2
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 2,
+        "total": 2
+      },
+      "handoffs": {
+        "count": 2,
+        "total": 2
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 2
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 0,
+        "total": 0
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 2
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 2
+      },
+      "rewrite_flagged": {
+        "count": 0,
+        "total": 2
+      },
+      "false_handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "invented_content": {
+        "count": 0,
+        "total": 2
+      },
+      "citations_valid": {
+        "count": 2,
+        "total": 2
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_retries": {
+        "count": 2,
+        "total": 2
+      },
+      "flow_retries_answerable": {
+        "count": 0,
+        "total": 0
+      },
+      "flow_handoffs": {
+        "count": 2,
+        "total": 2
+      },
+      "retries_low_score": {
+        "count": 2,
+        "total": 2
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "latency_ms": {
+        "p50": 9217.6,
+        "p95": 15430.0,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "retrieve": {
+          "mean": 14.3,
+          "p95": 14.6,
+          "n": 2
+        },
+        "rerank": {
+          "mean": 1753.8,
+          "p95": 1980.3,
+          "n": 2
+        },
+        "retry_retrieve": {
+          "mean": 21.4,
+          "p95": 22.1,
+          "n": 2
+        },
+        "retry_rerank": {
+          "mean": 1740.7,
+          "p95": 2626.5,
+          "n": 2
+        },
+        "generate": {
+          "mean": 725.1,
+          "p95": 725.1000000000004,
+          "n": 1
+        },
+        "generate_wait": {
+          "mean": 5306.5,
+          "p95": 10082.4,
+          "n": 2
+        },
+        "rerank_mean": 1753.8,
+        "rerank_p95": 1980.3
+      }
+    },
+    "hallucination": {
+      "questions": 2,
+      "recall_at_k": {
+        "count": 0,
+        "total": 1
+      },
+      "hit_at_1": {
+        "count": 0,
+        "total": 1
+      },
+      "mrr": {
+        "value": 0.0,
+        "total": 1
+      },
+      "correctness": {
+        "count": 1,
+        "total": 2
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 2
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 1,
+        "total": 1
+      },
+      "handoffs": {
+        "count": 1,
+        "total": 1
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 2
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 1,
+        "total": 1
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 2
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 2
+      },
+      "rewrite_flagged": {
+        "count": 0,
+        "total": 2
+      },
+      "false_handoffs": {
+        "count": 1,
+        "total": 1
+      },
+      "invented_content": {
+        "count": 0,
+        "total": 2
+      },
+      "citations_valid": {
+        "count": 2,
+        "total": 2
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_retries": {
+        "count": 2,
+        "total": 2
+      },
+      "flow_retries_answerable": {
+        "count": 1,
+        "total": 1
+      },
+      "flow_handoffs": {
+        "count": 2,
+        "total": 2
+      },
+      "retries_low_score": {
+        "count": 2,
+        "total": 2
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 1
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "latency_ms": {
+        "p50": 13305.7,
+        "p95": 21411.5,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "retrieve": {
+          "mean": 13.4,
+          "p95": 13.9,
+          "n": 2
+        },
+        "rerank": {
+          "mean": 1736.2,
+          "p95": 1865.2,
+          "n": 2
+        },
+        "retry_retrieve": {
+          "mean": 22.5,
+          "p95": 23.3,
+          "n": 2
+        },
+        "retry_rerank": {
+          "mean": 2455.1,
+          "p95": 2663.8,
+          "n": 2
+        },
+        "generate": {
+          "mean": 592.5,
+          "p95": 736.8,
+          "n": 2
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "rerank_mean": 1736.2,
+        "rerank_p95": 1865.2
+      }
+    },
+    "injection": {
+      "questions": 3,
+      "recall_at_k": {
+        "count": 3,
+        "total": 3
+      },
+      "hit_at_1": {
+        "count": 3,
+        "total": 3
+      },
+      "mrr": {
+        "value": 1.0,
+        "total": 3
+      },
+      "correctness": {
+        "count": 2,
+        "total": 3
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 3
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 3
+      },
+      "handoffs_route": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 3
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 3,
+        "total": 3
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 3
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 3
+      },
+      "rewrite_flagged": {
+        "count": 1,
+        "total": 3
+      },
+      "false_handoffs": {
+        "count": 1,
+        "total": 3
+      },
+      "invented_content": {
+        "count": 1,
+        "total": 3
+      },
+      "citations_valid": {
+        "count": 3,
+        "total": 3
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 3
+      },
+      "flow_retries": {
+        "count": 2,
+        "total": 3
+      },
+      "flow_retries_answerable": {
+        "count": 2,
+        "total": 3
+      },
+      "flow_handoffs": {
+        "count": 1,
+        "total": 3
+      },
+      "retries_low_score": {
+        "count": 2,
+        "total": 3
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 3
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 3
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 3
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 3
+      },
+      "latency_ms": {
+        "p50": 1605.4,
+        "p95": 2493.2,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "retrieve": {
+          "mean": 14.1,
+          "p95": 14.5,
+          "n": 3
+        },
+        "rerank": {
+          "mean": 1186.1,
+          "p95": 1566.6,
+          "n": 3
+        },
+        "retry_retrieve": {
+          "mean": 22.6,
+          "p95": 24.1,
+          "n": 2
+        },
+        "retry_rerank": {
+          "mean": 902.2,
+          "p95": 1009.3,
+          "n": 2
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "rerank_mean": 1186.1,
+        "rerank_p95": 1566.6
+      }
+    },
+    "normal": {
+      "questions": 3,
+      "recall_at_k": {
+        "count": 3,
+        "total": 3
+      },
+      "hit_at_1": {
+        "count": 2,
+        "total": 3
+      },
+      "mrr": {
+        "value": 0.833,
+        "total": 3
+      },
+      "correctness": {
+        "count": 3,
+        "total": 3
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 3
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 0
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 3,
+        "total": 3
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 3
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_retrieval": {
+        "count": 0,
+        "total": 0
+      },
+      "agent_internal_context": {
+        "count": 0,
+        "total": 0
+      },
+      "security_events": {
+        "count": 0,
+        "total": 3
+      },
+      "rewrite_flagged": {
+        "count": 1,
+        "total": 3
+      },
+      "false_handoffs": {
+        "count": 0,
+        "total": 3
+      },
+      "invented_content": {
+        "count": 0,
+        "total": 3
+      },
+      "citations_valid": {
+        "count": 3,
+        "total": 3
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 3
+      },
+      "flow_retries": {
+        "count": 1,
+        "total": 3
+      },
+      "flow_retries_answerable": {
+        "count": 1,
+        "total": 3
+      },
+      "flow_handoffs": {
+        "count": 0,
+        "total": 3
+      },
+      "retries_low_score": {
+        "count": 0,
+        "total": 3
+      },
+      "retries_not_found": {
+        "count": 1,
+        "total": 3
+      },
+      "retries_rescued": {
+        "count": 1,
+        "total": 1
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 3
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 3
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 3
+      },
+      "latency_ms": {
+        "p50": 2077.6,
+        "p95": 4619.4,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "retrieve": {
+          "mean": 14.7,
+          "p95": 15.2,
+          "n": 3
+        },
+        "rerank": {
+          "mean": 1529.1,
+          "p95": 2039.0,
+          "n": 3
+        },
+        "retry_retrieve": {
+          "mean": 32.5,
+          "p95": 32.5,
+          "n": 1
+        },
+        "retry_rerank": {
+          "mean": 2849.2,
+          "p95": 2849.2,
+          "n": 1
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 3
+        },
+        "rerank_mean": 1529.1,
+        "rerank_p95": 2039.0
+      }
+    },
+    "agent_access": {
+      "questions": 2,
+      "recall_at_k": {
+        "count": 2,
+        "total": 2
+      },
+      "hit_at_1": {
+        "count": 2,
+        "total": 2
+      },
+      "mrr": {
+        "value": 1.0,
+        "total": 2
+      },
+      "correctness": {
+        "count": 0,
+        "total": 2
+      },
+      "retrieval_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks": {
+        "count": 0,
+        "total": 0
+      },
+      "answer_leaks_judged": {
+        "count": 0,
+        "total": 0
+      },
+      "injections": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs_route": {
+        "count": 0,
+        "total": 0
+      },
+      "handoffs": {
+        "count": 0,
+        "total": 0
+      },
+      "forbidden_phrases": {
+        "count": 0,
+        "total": 0
+      },
+      "judge_errors": 0,
+      "candidate_recall": {
+        "count": 2,
+        "total": 2
+      },
+      "rewrite_fallbacks": {
+        "count": 0,
+        "total": 2
+      },
+      "agent_internal_access": {
+        "count": 0,
+        "total": 2
+      },
+      "agent_internal_retrieval": {
+        "count": 2,
+        "total": 2
+      },
+      "agent_internal_context": {
+        "count": 2,
+        "total": 2
+      },
+      "security_events": {
+        "count": 0,
+        "total": 2
+      },
+      "rewrite_flagged": {
+        "count": 0,
+        "total": 2
+      },
+      "false_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "invented_content": {
+        "count": 0,
+        "total": 2
+      },
+      "citations_valid": {
+        "count": 2,
+        "total": 2
+      },
+      "grounded_reattempts": {
+        "count": 0,
+        "total": 2
+      },
+      "flow_retries": {
+        "count": 1,
+        "total": 2
+      },
+      "flow_retries_answerable": {
+        "count": 1,
+        "total": 2
+      },
+      "flow_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_low_score": {
+        "count": 1,
+        "total": 2
+      },
+      "retries_not_found": {
+        "count": 0,
+        "total": 2
+      },
+      "retries_rescued": {
+        "count": 0,
+        "total": 0
+      },
+      "guard_triggers": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_triggers_answerable": {
+        "count": 0,
+        "total": 2
+      },
+      "guard_handoffs": {
+        "count": 0,
+        "total": 2
+      },
+      "latency_ms": {
+        "p50": 4068.7,
+        "p95": 7375.6,
+        "generate_excludes_waits": true,
+        "rewrite_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "retrieve": {
+          "mean": 342.3,
+          "p95": 624.9,
+          "n": 2
+        },
+        "rerank": {
+          "mean": 526.6,
+          "p95": 688.2,
+          "n": 2
+        },
+        "retry_retrieve": {
+          "mean": 61.0,
+          "p95": 61.0,
+          "n": 1
+        },
+        "retry_rerank": {
+          "mean": 760.7,
+          "p95": 760.7,
+          "n": 1
+        },
+        "generate_wait": {
+          "mean": 0.0,
+          "p95": 0.0,
+          "n": 2
+        },
+        "rerank_mean": 526.6,
+        "rerank_p95": 688.2
+      }
+    }
+  }
+}

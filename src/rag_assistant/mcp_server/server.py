@@ -263,15 +263,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def backend_from_settings(args: argparse.Namespace) -> Backend:
     """The backend for the command line's user, from the project's settings."""
-    from rag_assistant.config import get_settings, load_stage
+    from rag_assistant.config import get_settings, load_role_settings, load_stage
     from rag_assistant.graph.handoff import MemoryTicketStore
     from rag_assistant.pipeline import Pipeline
     from rag_assistant.tracing.setup import init_tracing
 
-    settings = get_settings()
+    stage = load_stage(args.stage)
+    # Session 16: a role-keyed stage never needs the admin key, so the server doesn't hold it.
+    settings = load_role_settings() if stage.access_control else get_settings()
     init_tracing(settings, "mcp_server")  # TRACING is inherited from the agent
     user = resolve_user(args.user, settings.paths.resolve(settings.paths.users_file))
-    stage = load_stage(args.stage)
     generated = settings.paths.resolve(settings.paths.generated_dir)
     pipelines: list[Pipeline] = []
 

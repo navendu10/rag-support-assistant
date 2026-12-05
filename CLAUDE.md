@@ -40,6 +40,7 @@ data/golden/judge_labels.jsonl  hand labels from scripts/label_answers.py
 data/golden/routes.jsonl   the correct route for the 50 golden questions and 25 scenarios
 data/golden/cache_cases.jsonl  40 pairs: paraphrases that should hit, near-misses that must miss
 data/golden/cache_cases_check.jsonl  10 near-misses written after the threshold was fixed (check only)
+data/golden/heldout_routes.jsonl  the correct route for the 25 held-out questions (labelled before v12's run)
 data/users.json            test users (committed)
 src/rag_assistant/
   config.py                typed settings (YAML < .env < env vars)
@@ -84,6 +85,12 @@ src/rag_assistant/
                            tokens), store (SQLite), semantic (lookup, what may be stored)
   tracing/                 Session 14: setup (TRACING=1, local Phoenix only, OpenInference), spans (our
                            spans, MCP _meta trace context), redact (no keys in any span)
+  api/                     v1.0 (Session 16): FastAPI in front of v12. app (endpoints, one error
+                           shape, CORS), sessions (demo sign-in: token -> profile and thread,
+                           rate limit), models (requests refuse unknown fields; no user field),
+                           health (index self-check with the agent key). Never holds the
+                           admin key (config.load_role_settings)
+  ui/                      v1.0 (Session 16): Streamlit page that talks only to the API (client)
   agent/                   v8: rules (business rules, date arithmetic), orders (read-only SQLite,
                            scoped to the user), tools (knowledge, order, warranty, return and
                            draft-ticket tools; the user comes from the session), graph
@@ -174,6 +181,11 @@ python scripts/cost_latency.py                    # per route, with and without 
 python scripts/cache_admin.py --stats | --clear   # the semantic cache (.cache/semantic_cache.sqlite)
 python scripts/evaluate.py --stage v12            # quality runs keep the semantic cache off (--cache: on)
 python scripts/redteam.py --stage v12 --cache     # 31 attacks, incl. routing and cache poisoning
+python scripts/bootstrap.py                     # first run: Weaviate, data, v11 index, keys, check (re-runnable)
+python scripts/run_app.py                       # API (127.0.0.1:8000) + UI (127.0.0.1:8501); Ctrl+C stops both
+python -m rag_assistant.api                     # the API alone
+python scripts/evaluate.py --stage v7 --heldout --rejudge   # re-judge stored held-out answers (no new answers)
+python scripts/route_eval.py --heldout          # router accuracy from v12's held-out run (no calls)
 python scripts/label_answers.py [--list]            # hand labels for 40 stored answers, no LLM
 python scripts/freeze_heldout.py                    # once: lock data/golden/heldout.jsonl by hash
 python scripts/evaluate.py --stage v9 --heldout     # the held-out set: once per stage, never for tuning

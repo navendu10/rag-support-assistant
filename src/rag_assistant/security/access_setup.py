@@ -30,6 +30,11 @@ from weaviate.classes.rbac import Permissions
 from rag_assistant.retrieval.access import ROLE_AUDIENCES
 
 ADMIN_KEY_VAR = "WEAVIATE_ADMIN_KEY"
+# The values .env.example ships with (Session 16): a copied example file must never make
+# one of them a real key, so they count as unset.
+PLACEHOLDER_VALUES = frozenset(
+    {"", "your-weaviate-admin-key-here", "written-by-setup-access", "your-groq-api-key-here"}
+)
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,11 @@ def env_value(text: str, name: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
+def is_placeholder(value: str | None) -> bool:
+    """True for a missing value or one of ``.env.example``'s placeholders."""
+    return value is None or value.strip() in PLACEHOLDER_VALUES
+
+
 def update_env_text(text: str, updates: Mapping[str, str]) -> str:
     """Set each ``NAME=value`` in .env text, replacing an existing line or appending one.
 
@@ -98,7 +108,7 @@ def init_admin_key(env_path: Path) -> tuple[str, bool]:
     """Ensure .env has a random admin key; return it and whether it was just created."""
     text = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
     existing = env_value(text, ADMIN_KEY_VAR)
-    if existing:
+    if not is_placeholder(existing):
         return existing, False
     key = secrets.token_urlsafe(32)
     env_path.write_text(update_env_text(text, {ADMIN_KEY_VAR: key}), encoding="utf-8")
