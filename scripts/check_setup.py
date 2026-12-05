@@ -20,7 +20,7 @@ from rag_assistant.config import Settings, load_settings, load_stage
 from rag_assistant.schemas import Role
 
 REQUIRED_PYTHON = (3, 12)
-ACCESS_STAGE = "v5"
+ACCESS_STAGE = "v12"  # the final stage's collections (Chunks_v11_*); v5 until Session 16
 TEST_SENTENCE = "My laptop charger stopped working after two weeks."
 GROQ_PROMPT = "Say hello in five words"
 

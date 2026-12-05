@@ -48,3 +48,9 @@ opentelemetry-exporter-otlp-proto-http==1.45.2
 openinference-instrumentation-langchain==0.1.90
 openinference-instrumentation==0.1.83
 openinference-semantic-conventions==0.1.47
+# Session 16: the API and the UI. uvicorn and httpx were already installed (MCP's
+# dependencies); pinned to those versions because they are now used directly.
+fastapi==0.165.0
+uvicorn==0.54.0
+httpx==0.28.1
+streamlit==1.68.0

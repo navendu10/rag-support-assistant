@@ -134,3 +134,24 @@ phoenix:
   enabled: false
   endpoint: http://localhost:6006/v1/traces
   project: voltcart
+
+# The API and the UI (Session 16; docs/architecture.md, ADR 0013). Both listen on this
+# machine only. The API serves api.stage with demo sign-in: sessions live in server
+# memory and are identified by a random bearer token; no request can name a user.
+# CORS allows only the UI's origins. The API never holds WEAVIATE_ADMIN_KEY.
+api:
+  host: 127.0.0.1
+  port: 8000
+  stage: v12
+  ui_origins: ["http://127.0.0.1:8501", "http://localhost:8501"]
+  chat_rate: {requests: 10, seconds: 60}   # chat messages per session per window
+  session_idle_minutes: 30
+  max_sessions: 50
+  max_message_chars: 2000
+  health_ttl_seconds: 300                  # the index self-check reads every chunk
+ui:
+  host: 127.0.0.1
+  port: 8501
+  api_url: http://127.0.0.1:8000
+  phoenix_url: http://localhost:6006       # trace links when tracing is on
+  timeout_seconds: 180                     # a fresh agent answer can take a minute on the free tier

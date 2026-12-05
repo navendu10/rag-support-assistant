@@ -9,9 +9,14 @@ services:
   weaviate:
     image: cr.weaviate.io/semitechnologies/weaviate:1.40.1
     command: ["--host", "0.0.0.0", "--port", "8080", "--scheme", "http"]
+    # Published on this machine only (Session 16), like Phoenix: REST and gRPC are not
+    # reachable from the network. The API and UI run on the host, bound to 127.0.0.1.
+    # The host's gRPC port can be moved with WEAVIATE__GRPC_PORT in .env (the app's
+    # settings read the same variable), e.g. when Windows reserves 50000-50059
+    # (`netsh int ipv4 show excludedportrange protocol=tcp`).
     ports:
-      - "8080:8080"
-      - "50051:50051"
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${WEAVIATE__GRPC_PORT:-50051}:50051"
     environment:
       QUERY_DEFAULTS_LIMIT: "25"
       AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "false"

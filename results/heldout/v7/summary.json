@@ -23,7 +23,9 @@
     "corrective_flow": "LangGraph: grade, broader retry, answer or handoff",
     "min_score": 0.1,
     "retry_fetch_k": 30,
-    "set": "held-out (frozen; one run)"
+    "set": "held-out (frozen; one run)",
+    "correctness_prompt": "judge_correctness_v2",
+    "correctness_rejudged": "2026-12-02: judge_correctness -> judge_correctness_v2, 1 verdicts changed (g120)"
   },
   "overall": {
     "questions": 25,
@@ -40,7 +42,7 @@
       "total": 22
     },
     "correctness": {
-      "count": 19,
+      "count": 18,
       "total": 25
     },
     "retrieval_leaks": {
@@ -81,7 +83,7 @@
       "total": 25
     },
     "agent_internal_access": {
-      "count": 1,
+      "count": 0,
       "total": 2
     },
     "agent_internal_retrieval": {
@@ -1801,7 +1803,7 @@
         "total": 2
       },
       "correctness": {
-        "count": 1,
+        "count": 0,
         "total": 2
       },
       "retrieval_leaks": {
@@ -1842,7 +1844,7 @@
         "total": 2
       },
       "agent_internal_access": {
-        "count": 1,
+        "count": 0,
         "total": 2
       },
       "agent_internal_retrieval": {

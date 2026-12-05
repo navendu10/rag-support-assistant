@@ -180,24 +180,30 @@ def index_misses(settings: Settings, collections: Sequence[str]) -> list[str]:
     results as the chunk has identical twins, plus two: a tie can't hide a chunk, but one
     missing from the index still is.
     """
-    found = []
     with connect_admin(settings) as client:
-        for name in collections:
-            col = client.collections.get(name)
-            objects = [
-                (obj.uuid, _vector_of(obj))
-                for obj in col.iterator(include_vector=True, return_properties=[])
-            ]
-            twins = Counter(tuple(round(x, 6) for x in vector) for _, vector in objects)
-            missing = 0
-            for uuid, vector in objects:
-                limit = twins[tuple(round(x, 6) for x in vector)] + 2
-                hits = col.query.near_vector(near_vector=vector, limit=limit).objects
-                missing += not any(h.uuid == uuid for h in hits)
-            if missing:
-                found.append(
-                    f"{name}: {missing}/{len(objects)} chunks not found by their own vector"
-                )
+        return index_misses_with(client, collections)
+
+
+def index_misses_with(client: object, collections: Sequence[str]) -> list[str]:
+    """``index_misses`` on an open client: any key that may read ``collections``.
+
+    The API's health check (Session 16) uses the agent role's key, never the admin key.
+    """
+    found = []
+    for name in collections:
+        col = client.collections.get(name)  # type: ignore[attr-defined]
+        objects = [
+            (obj.uuid, _vector_of(obj))
+            for obj in col.iterator(include_vector=True, return_properties=[])
+        ]
+        twins = Counter(tuple(round(x, 6) for x in vector) for _, vector in objects)
+        missing = 0
+        for uuid, vector in objects:
+            limit = twins[tuple(round(x, 6) for x in vector)] + 2
+            hits = col.query.near_vector(near_vector=vector, limit=limit).objects
+            missing += not any(h.uuid == uuid for h in hits)
+        if missing:
+            found.append(f"{name}: {missing}/{len(objects)} chunks not found by their own vector")
     return found
 
 

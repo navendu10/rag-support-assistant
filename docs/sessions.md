@@ -1161,6 +1161,97 @@ needs no LLM. Groq use kept low.
 - A held-out routing set, and a v12 held-out run.
 - The model-calling security and integration tests could use stored rewrites.
 
+## Session 16: FastAPI service, Streamlit UI, final held-out run, docs and v1.0.0 (2026-12-02)
+
+**Goal:** serve v12 through an API and a UI without changing its behaviour; run v12 once
+on the held-out set and compare it like for like with v7 and v10; rewrite the docs for a
+first-time reader; check the README from a fresh clone; release v1.0.0.
+
+**Built:**
+
+- **`api/`:** FastAPI with demo sign-in.
+  - Identity comes only from a server-side session token. Request bodies refuse unknown
+    fields and have no user field. Drafts are bound to the session that was shown them.
+  - A per-session rate limit, one error shape, CORS for the UI only, and a health check
+    that runs the index self-check with the agent key.
+  - The admin key is never loaded (`load_role_settings`). The MCP servers it starts use
+    the same loader.
+- **`ui/`:** Streamlit, through the API only.
+  - The picker ("Staff (demo)" for agent_01) and a demo sign-in note.
+  - Badges for route, cache and time; sources; a draft card with Approve and Reject;
+    Phoenix trace links.
+- **Scripts:** `bootstrap.py` (the first run in one command, re-runnable, no key printed)
+  and `run_app.py` (the API and the UI together).
+- **Held-out tooling:** `evaluate.py --heldout --rejudge`, `route_eval.py --heldout` and
+  `heldout_routes.jsonl`, labelled before the run.
+- **Docs:**
+  - the README rewritten, with screenshots taken by Playwright through Edge from a scratch
+    environment;
+  - `architecture.md` (Mermaid), `setup.md` (Windows and Linux) and `limits.md`;
+  - ADR 0013;
+  - `results/heldout/report.md`.
+- **Tests:** 46 new unit tests.
+  - API: no id field anywhere, another session's draft refused, an unknown token refused,
+    the rate limit, health, CORS, no secret in errors, no admin key.
+  - UI smoke tests with AppTest.
+  - Bootstrap: placeholders, no `.env` created, no key printed.
+
+**Results:**
+
+- **Held-out set, all judged with `judge_correctness_v2`:**
+
+  | | v7 | v10 | v12 |
+  |---|---|---|---|
+  | Correctness | 18/25 | 15/25 | 17/25 |
+  | Recall@5 | 20/22 | 15/22 | 20/22 |
+  | False handoffs | 4/21 | 10/21 | 4/21 |
+
+  - Golden (same judge): 44/50, 38/50, 44/50.
+  - Routing recovers the agent's lost retrieval on unseen questions.
+- **v12 and v7 differ on g109 only:** the output guard rejected "15 days, not 14", a
+  correction of the customer's claim, and handed off.
+- **Router on held-out: 24/25.** g122 went to `agent` by the "still eligible, no date"
+  rule.
+- **The live API** passed health with every check ok. It answered a cached and a fresh
+  question, refused a `user_id` field with 422, and signed out with 204.
+- **Overlay fresh-clone check:** passed after two README fixes (below). `bootstrap.py`
+  passed 7/7 on an empty clone, and the UI answered a first question in 10.1 s.
+- **Groq:** 85 calls.
+  - API, UI and screenshots 4; v12 held-out 47; re-judging v7 and v10 held-out 30;
+    fresh clone 4.
+
+**Found and fixed:**
+
+- **The copied `.env.example`'s placeholder became Weaviate's admin key.**
+  `init_admin_key` treated any value as set, so anyone following the old README had a
+  guessable root key. Placeholders now count as unset, with a test.
+- **The cache badge.** v12 reports a hit as `hit (0.981)`, so an exact `"hit"` check
+  missed it.
+- **`--heldout` and `--rejudge` couldn't be combined.**
+- **Windows path length.** `pip install` fails in a deeply nested folder: Streamlit 1.68
+  ships deeply nested files. The README and setup page say to clone into a short path.
+- **Docker Compose names its project after the folder,** so a second clone in a folder
+  called `rag-support-assistant` would share the first one's volume. The check used
+  `COMPOSE_PROJECT_NAME`.
+
+**Decisions:**
+
+- **Health checks the index with the agent role's key**, which reads both collections.
+  The API never holds the admin key.
+- **The overlay check now; a true clone from GitHub before tagging.** The true check
+  happens after the merge: an empty folder, `.env` from the example with only the Groq
+  key, no generated data or caches, and only the README. v1.0.0 is tagged only if it
+  passes.
+- **Nothing was changed because of the held-out results.**
+
+**Follow-ups (after v1.0.0; all in `docs/limits.md`):**
+
+- the guard's handling of a corrected customer claim (g109);
+- the "still eligible" routing rule (g122);
+- s19 and s25;
+- condition words in the cache key;
+- real authentication, a shared session store, and HTTP MCP with per-request auth.
+
 ## Planned for Session 15 (done above)
 
 1. **Route knowledge questions to the v7 pipeline** (with v11's freshness, since Session

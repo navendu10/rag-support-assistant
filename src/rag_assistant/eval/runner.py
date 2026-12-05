@@ -452,11 +452,23 @@ def rescore_row(
 
 
 def _rescored_full_run(
-    stage: StageConfig, settings: Settings
+    stage: StageConfig, settings: Settings, heldout: bool = False
 ) -> tuple[Path, list[GoldenItem], list[ResultRow], dict]:
-    """Load a stage's full run, rescore every stored row and return it with its metadata."""
-    out_dir = output_dir(settings, stage, filtered=False)
-    items = load_golden(settings.paths.resolve(settings.paths.golden_file))
+    """Load a stage's full run, rescore every stored row and return it with its metadata.
+
+    ``heldout`` (Session 16) loads the stage's stored held-out run instead
+    (``results/heldout/<stage>/``), for re-judging only: nothing is answered again.
+    """
+    if heldout:
+        from rag_assistant.eval.heldout import RESULTS_DIR, load_heldout
+
+        out_dir = settings.paths.resolve(settings.paths.results_dir) / RESULTS_DIR / stage.name
+        if not (out_dir / "results.jsonl").is_file():
+            raise FileNotFoundError(f"no stored held-out run for {stage.name} ({out_dir})")
+        items = load_heldout()
+    else:
+        out_dir = output_dir(settings, stage, filtered=False)
+        items = load_golden(settings.paths.resolve(settings.paths.golden_file))
     by_id = {i.id: i for i in items}
     users = {u.user_id: u for u in load_users(settings.paths.resolve(settings.paths.users_file))}
     checker = RewriteChecker.from_settings(settings) if stage.query_rewrite else None
@@ -556,7 +568,10 @@ def stored_evidence(row: ResultRow) -> str:
 
 
 def rejudge_correctness(
-    stage: StageConfig, settings: Settings, progress: Callable[[str], None] = print
+    stage: StageConfig,
+    settings: Settings,
+    progress: Callable[[str], None] = print,
+    heldout: bool = False,
 ) -> RunOutput:
     """Re-run the correctness judge on every stored answer with ``eval.correctness_prompt``.
 
@@ -564,8 +579,9 @@ def rejudge_correctness(
     judged again with the same evidence (agent tool results) the live run gave the judge.
     ``meta`` records the prompt, the date and how many verdicts changed. Calls go through
     the LLM cache, so a run stopped by the quota replays its finished calls.
+    ``heldout`` (Session 16) re-judges the stage's stored held-out answers.
     """
-    out_dir, items, rows, meta = _rescored_full_run(stage, settings)
+    out_dir, items, rows, meta = _rescored_full_run(stage, settings, heldout)
     by_id = {i.id: i for i in items}
     judge = make_judge(settings)
     updated, changed = [], []

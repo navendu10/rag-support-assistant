@@ -221,6 +221,41 @@ class TracingSettings(BaseModel):
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1", "::1", "phoenix")
 
 
+class RateWindow(BaseModel):
+    """At most ``requests`` in any ``seconds``-long window."""
+
+    requests: int = Field(default=10, ge=1)
+    seconds: float = Field(default=60.0, gt=0)
+
+
+class ApiSettings(BaseModel):
+    """The FastAPI service (Session 16; ``api/``, docs/architecture.md).
+
+    It listens on this machine only. ``ui_origins`` are the only origins CORS allows;
+    sessions are held in server memory and end after ``session_idle_minutes``.
+    """
+
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    stage: str = "v12"
+    ui_origins: tuple[str, ...] = ("http://127.0.0.1:8501", "http://localhost:8501")
+    chat_rate: RateWindow = Field(default_factory=RateWindow)
+    session_idle_minutes: float = Field(default=30.0, gt=0)
+    max_sessions: int = Field(default=50, ge=1)
+    max_message_chars: int = Field(default=2000, ge=1)
+    health_ttl_seconds: float = Field(default=300.0, ge=0)
+
+
+class UiSettings(BaseModel):
+    """The Streamlit UI (Session 16; ``ui/``). It talks only to ``api_url``."""
+
+    host: str = "127.0.0.1"
+    port: int = Field(default=8501, ge=1, le=65535)
+    api_url: str = "http://127.0.0.1:8000"
+    phoenix_url: str = "http://localhost:6006"
+    timeout_seconds: float = Field(default=180.0, gt=0)
+
+
 class Settings(BaseSettings):
     """Top-level settings object for the whole application."""
 
@@ -253,6 +288,8 @@ class Settings(BaseSettings):
     injection: InjectionSettings | None = None
     # Not named ``tracing``: pydantic-settings would read the TRACING=1 switch as this block.
     phoenix: TracingSettings = Field(default_factory=TracingSettings)
+    api: ApiSettings = Field(default_factory=ApiSettings)
+    ui: UiSettings = Field(default_factory=UiSettings)
 
     @field_validator("groq_api_key")
     @classmethod
@@ -304,6 +341,32 @@ def load_settings(
         model_config = SettingsConfigDict(yaml_file=path, env_file=env_file)
 
     return _Settings()
+
+
+def load_role_settings(
+    config_path: str | Path | None = None,
+    env_file: str | Path | None = DEFAULT_ENV_PATH,
+) -> Settings:
+    """Settings that never hold ``WEAVIATE_ADMIN_KEY`` (Session 16).
+
+    For the API, the UI and the MCP server: they act only as a signed-in role (customer
+    or agent key). The admin key's value is discarded while the settings are validated,
+    so the object never holds it and ``admin_key()`` raises if anything asks.
+    """
+    path = Path(config_path or os.environ.get(CONFIG_PATH_ENV_VAR) or DEFAULT_CONFIG_PATH)
+    if not path.is_file():
+        raise FileNotFoundError(f"Config file not found: {path}")
+
+    class _RoleSettings(Settings):
+        model_config = SettingsConfigDict(yaml_file=path, env_file=env_file)
+
+        @field_validator("weaviate_admin_key", mode="before")
+        @classmethod
+        def _drop_admin_key(cls, value: object) -> None:
+            """Discard the admin key, whatever was configured."""
+            return None
+
+    return _RoleSettings()
 
 
 def with_semantic_cache(settings: Settings, on: bool) -> Settings:

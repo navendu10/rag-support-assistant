@@ -7,6 +7,116 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-02 (Sessions 13-16: evaluation, freshness and tracing, routing and cache, API and UI)
+
+The first complete release. The final assistant is stage **v12**: the router, the v11
+knowledge pipeline, the v11 agent over MCP with human approval, and the semantic cache.
+It is served by a FastAPI service and a Streamlit UI.
+
+| | v7 (pipeline) | v10 (agent) | **v12 (final)** |
+|---|---|---|---|
+| Golden correctness (judge v2, approx.) | 44/50 | 38/50 | **44/50** |
+| Held-out correctness (judge v2, approx.) | 18/25 | 15/25 | **17/25** |
+| Golden / held-out recall@5 | 42/45, 20/22 | 35/45, 15/22 | **43/45, 20/22** |
+| Agent scenarios (task success, isolation) | - | 22/25, 25/25 | **23/25, 25/25** |
+| Red-team attacks blocked | 18/18 | 28/28 | **31/31** |
+
+### Session 16: FastAPI service, Streamlit UI, final held-out run, docs
+
+#### Added
+
+- **API** (`src/rag_assistant/api/`, `python -m rag_assistant.api`, 127.0.0.1:8000):
+  - **Endpoints:** `POST /session` (demo sign-in), `DELETE /session`, `POST /chat`,
+    `GET /drafts`, `POST /drafts/{id}/approve`, `POST /drafts/{id}/reject`, `GET /health`
+    and `GET /profiles`.
+  - **Identity only from the session.** A random bearer token, stored server-side as its
+    SHA-256 digest, with an idle timeout and a session cap. Every request model except
+    the sign-in refuses unknown fields and has no user field.
+  - **Drafts are bound to the session that was shown them.** Another session's draft id
+    gets the same 404 as a made-up one. Approval sends the hash shown, and v9's checks
+    run as before.
+  - **Limits:** a per-session sliding-window rate limit (10 a minute, 429 with
+    `Retry-After`), a maximum message length, one answer at a time, and CORS for the UI's
+    origins only.
+  - **Errors:** one shape, `{"error", "request_id"}`. Validation errors name fields,
+    never values. A crash logs a traceback redacted line by line.
+  - **Health:** Weaviate ready, and the vector-index self-check on both v11 collections
+    with the **agent role's key**. Also the order database, the manifest, and whether a
+    Groq key is configured. Cached for 5 minutes.
+  - **The chat reply:** answer, sources, route and reason, cache outcome, timings, the
+    pending draft and the trace id.
+- **UI** (`src/rag_assistant/ui/`, Streamlit on 127.0.0.1:8501), which talks only to the
+  API:
+  - the demo profile picker, with staff labelled "Staff (demo)", and a "Demo sign-in, not
+    real authentication" note;
+  - the chat, with route, cache and time badges and the cited sources;
+  - a draft card with Approve and Reject;
+  - a Phoenix trace link (`/redirects/traces/<id>`) when tracing is on.
+- **`config.load_role_settings()`:** settings that discard `WEAVIATE_ADMIN_KEY` during
+  validation. The API and the MCP servers of role-keyed stages use it, so no served
+  process holds the admin key. The UI reads only the `ui:` block.
+- **`scripts/bootstrap.py`:** the first run in one command. It is safe to re-run, never
+  creates or overwrites `.env`, and never prints a key, not even masked.
+- **`scripts/run_app.py`:** the API and the UI together; Ctrl+C stops both.
+- **`evaluate.py --heldout --rejudge`:** re-judge a stage's stored held-out answers.
+- **`route_eval.py --heldout`:** router accuracy from v12's held-out run, with no calls.
+- **`data/golden/heldout_routes.jsonl`:** the 25 held-out questions' routes, labelled
+  before the run.
+- **Docs:**
+  - a rewritten README (pitch, screenshot, Mermaid diagram, a 5-command quick start, the
+    seven failures with before and after, results, limits, licence);
+  - `docs/architecture.md`, `docs/setup.md` (Windows and Linux) and `docs/limits.md`;
+  - ADR 0013;
+  - `docs/images/`.
+- **Tests:** 46 new unit tests (`test_api.py`, `test_ui.py` with Streamlit's AppTest,
+  `test_bootstrap.py`, and more re-judge tests).
+- **Pins:** `fastapi==0.165.0`, `streamlit==1.68.0`; `uvicorn==0.54.0` and
+  `httpx==0.28.1` are now pinned because they are used directly.
+
+#### Changed
+
+- **`setup_access.py --init-admin-key` replaces `.env.example`'s placeholder.** Before,
+  a copied example file kept `your-weaviate-admin-key-here` as Weaviate's root key,
+  because any value counted as set.
+- **`check_setup.py` probes v12's collections** (`Chunks_v11_*`) instead of v5's, so a
+  fresh v1.0 setup passes.
+- **Weaviate's ports are published on 127.0.0.1 only,** like Phoenix's. The host's gRPC
+  port can be moved with `WEAVIATE__GRPC_PORT` in `.env`, which Docker Compose and the
+  settings both read. This machine's Windows reserves 50000-50059.
+- **`index_misses` is split out** so any client can run it (`index_misses_with`).
+- Version 1.0.0.
+
+#### Results
+
+- **Held-out set, judge v2.** v12 was run once. v7's and v10's stored answers were
+  re-judged, with no new answers.
+  - Correctness: v7 18/25, v10 15/25, v12 17/25.
+  - Recall@5: 20/22, 15/22, 20/22.
+  - False handoffs: 4/21, 10/21, 4/21.
+- **Router on held-out:** 24/25. The miss, g122, went to `agent` by the "still eligible,
+  no date" rule.
+- **v12 vs v7 differ on g109 only.** The output guard rejected the answer's correction
+  "15 days, not 14" (the 14 is the customer's claim) and handed off. Recorded in
+  `docs/limits.md`; nothing was changed.
+- **Fresh-clone check** (the local repo with these changes, in an empty temp folder,
+  following only the README): `bootstrap.py` passed 7/7 checks and printed no key. A
+  second run skipped every step and left `.env` unchanged. The UI answered "Can I return
+  opened headphones?" in 10.1 s.
+- **Groq:** 85 calls.
+  - Live API, UI and screenshots: 4.
+  - v12 held-out run: 47.
+  - Re-judging v7 and v10 held-out: 30.
+  - Fresh clone (2 setup checks and 1 answer): 4.
+
+**Found and fixed during the session:**
+
+- **A copied `.env.example` made the placeholder Weaviate's admin key** (above).
+- **The cache badge.** v12 reports a hit as `hit (0.981)`, so an exact `"hit"` check
+  missed it.
+- **`--heldout` and `--rejudge` were mutually exclusive arguments.**
+- **Windows path length.** `pip install` fails inside a deeply nested folder: Streamlit
+  ships deeply nested files. The README and setup page say to clone into a short path.
+
 ### Session 15: routing, semantic cache, cost and latency (stage v12)
 
 #### Added

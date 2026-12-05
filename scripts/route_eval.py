@@ -3,11 +3,17 @@
 Usage:
     python scripts/route_eval.py            # rules, plus the small model for unsure items
     python scripts/route_eval.py --no-llm   # rules only (unsure stays unsure)
+    python scripts/route_eval.py --heldout  # the routes v12's held-out run took (no calls)
 
 Reads data/golden/routes.jsonl (50 golden questions and 25 agent scenarios, each with its
 correct route) and writes results/v12/routing.md: accuracy, a confusion table and every
 miss. The rules make no model call; only messages they are unsure about reach the small
 model (through the LLM cache).
+
+``--heldout`` (Session 16) makes no routing call at all: it compares the route each
+question took in v12's single held-out run (``results/heldout/v12/results.jsonl``) with
+``data/golden/heldout_routes.jsonl``, labelled before that run, and writes
+``results/heldout/v12/routing.md``.
 """
 
 from __future__ import annotations
@@ -27,12 +33,18 @@ from rag_assistant.schemas import Turn, load_catalogue
 ROUTES_FILE = Path("data/golden/routes.jsonl")
 SCENARIOS = Path("data/golden/agent_scenarios.jsonl")
 OUT = Path("results/v12/routing.md")
+HELDOUT_ROUTES = Path("data/golden/heldout_routes.jsonl")
+HELDOUT_RUN = Path("results/heldout/v12/results.jsonl")
+HELDOUT_OUT = Path("results/heldout/v12/routing.md")
 
 
 def parse_args() -> argparse.Namespace:
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--no-llm", action="store_true", help="rules only")
+    parser.add_argument(
+        "--heldout", action="store_true", help="the routes v12's held-out run took (no calls)"
+    )
     return parser.parse_args()
 
 
@@ -59,10 +71,55 @@ def table(confusion: Counter, columns: list[str]) -> list[str]:
     return lines
 
 
+def heldout_report(settings: object) -> list[str]:
+    """Router accuracy on the held-out run's stored routes against the labels."""
+    paths = settings.paths  # type: ignore[attr-defined]
+    labels = {
+        r["id"]: r["route"]
+        for r in (
+            json.loads(x) for x in paths.resolve(HELDOUT_ROUTES).read_text("utf-8").splitlines()
+        )
+    }
+    rows = [json.loads(x) for x in paths.resolve(HELDOUT_RUN).read_text("utf-8").splitlines()]
+    confusion: Counter = Counter((labels[r["id"]], r["route"]) for r in rows)
+    by_model = [r for r in rows if str(r.get("route_reason") or "").startswith("model")]
+    right = sum(v for (a, b), v in confusion.items() if a == b)
+    lines = [
+        "# Router accuracy on the held-out set (v12)",
+        "",
+        f"{len(rows)} held-out questions, labelled in `{HELDOUT_ROUTES.as_posix()}` before "
+        "v12's single held-out run. The routes are the ones that run took "
+        "(`results/heldout/v12/results.jsonl`), so this makes no model call. Written by "
+        "`python scripts/route_eval.py --heldout`.",
+        "",
+        f"- **Routed correctly: {right}/{len(rows)}.** The rules were written on the golden "
+        "set and the scenarios, never on these questions.",
+        f"- Decided by the small model (rules unsure): {len(by_model)}.",
+        "",
+        *table(confusion, list(ROUTES)),
+        "",
+        "## Every question not routed to its label",
+        "",
+        "| id | correct | routed | reason |",
+        "|---|---|---|---|",
+    ]
+    for r in rows:
+        if r["route"] != labels[r["id"]]:
+            reason = str(r.get("route_reason") or "").replace("|", "\\|")
+            lines.append(f"| {r['id']} | {labels[r['id']]} | {r['route']} | {reason} |")
+    return lines
+
+
 def main() -> int:
     """Route every labelled message, write results/v12/routing.md, print the summary."""
     args = parse_args()
     settings = get_settings()
+    if args.heldout:
+        lines = heldout_report(settings)
+        out = settings.paths.resolve(HELDOUT_OUT)
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        print("\n".join(lines))
+        return 0
     catalogue = load_catalogue(
         settings.paths.resolve(settings.paths.generated_dir) / "manifest.json"
     )

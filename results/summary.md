@@ -1,6 +1,6 @@
-# Results summary (Sessions 13 to 15)
+# Results summary (Sessions 13 to 16, v1.0.0)
 
-The headline numbers for the project, as of 2026-12-01. Every number comes from a
+The headline numbers for the project, as of 2026-12-02 (v1.0.0). Every number comes from a
 committed run in `results/`. How each metric is measured is in
 [docs/evaluation.md](../docs/evaluation.md).
 
@@ -14,10 +14,31 @@ committed run in `results/`. How each metric is measured is in
     the time, below the 85% target.
   - It is lenient: 2 of the 4 real failures in the labels pass.
   - It was tuned on the same 54 labels it is measured on, so even 79.6% is optimistic.
-  - v0, v7, v9 and v10 were re-judged with it, and v12 (Session 15) was judged with it. The other stages keep the first prompt
-    and are marked "old judge", so compare their correctness with care (section 3).
+  - v0, v7, v9 and v10 were re-judged with it, and v12 (Session 15) was judged with it.
+    The held-out runs of v7 and v10 were re-judged with it in Session 16. The other
+    stages keep the first prompt and are marked "old judge", so compare their
+    correctness with care (section 3).
 
-## Headline finding: the agent is weaker than the pipeline on knowledge questions
+## Final result (Session 16): v12 on unseen questions
+
+| Held-out set (25, never tuned on; `judge_correctness_v2`) | v7 (pipeline) | v10 (agent) | **v12 (routed)** |
+|---|---|---|---|
+| Correctness (approx.) | 18/25 (72%) | 15/25 (60%) | **17/25 (68%)** |
+| Recall@5 | 20/22 (91%) | 15/22 (68%) | **20/22 (91%)** |
+| False handoffs | 4/21 | 10/21 | **4/21** |
+| Retrieval leaks | 0/23 | 0/23 | **0/23** |
+| Router: routed to the labelled route | - | - | **24/25** |
+
+- **Routing recovers the agent's lost retrieval on unseen questions:** the pipeline's
+  91% recall@5 instead of the agent's 68%, and 4 false handoffs instead of 10.
+- **v12 is one answer behind v7.** On g109 the output guard rejected the correction "15
+  days, not 14" (the 14 came from the customer) and handed off. It is recorded in
+  `docs/limits.md`, not fixed.
+- **The router's one held-out miss** is g122, sent to the agent by the "still eligible,
+  no date" rule.
+- Each stage ran the held-out set once. Details: [heldout/report.md](heldout/report.md).
+
+## Headline finding (Session 13): the agent is weaker than the pipeline on knowledge questions
 
 | | v7 (RAG pipeline) | v10 (agent over MCP) |
 |---|---|---|
@@ -76,8 +97,8 @@ small model) and 1 to `agent` (g038):
     ones.
   - The closest new near-miss, cancel before vs after shipping, scored 0.950: the old
     0.95 threshold would have had no margin.
-- **There's no v12 held-out run yet,** so the held-out gap in the headline above is not
-  re-measured.
+- **The held-out gap is re-measured** in Session 16 (top of this page): v12 matches
+  v7's held-out retrieval and is one answer behind on correctness.
 
 ## 1. Stage by stage (golden set)
 
@@ -168,8 +189,17 @@ The details are in [docs/evaluation.md](../docs/evaluation.md) and `results/cali
 
 ## 4. Golden set vs held-out set
 
-The held-out runs were made with the first judge prompt, so the golden column below uses
-the same prompt (the stored verdicts before re-judging), comparing like with like.
+**All judged with `judge_correctness_v2` (Session 16).** v12 was judged with it in its run,
+and v7's and v10's stored held-out answers were re-judged with it, with no new answers:
+
+| Stage | Golden correctness | Held-out correctness | Golden recall@5 | Held-out recall@5 | Leaks (held-out) |
+|---|---|---|---|---|---|
+| v7 | 44/50 (88%) | 18/25 (72%) | 42/45 (93%) | 20/22 (91%) | 0/23 |
+| v10 | 38/50 (76%) | 15/25 (60%) | 35/45 (78%) | 15/22 (68%) | 0/23 |
+| **v12** | **44/50 (88%)** | **17/25 (68%)** | **43/45 (96%)** | **20/22 (91%)** | **0/23** |
+
+The Session 13 comparison below used the first judge prompt on both sets (the stored
+verdicts before re-judging):
 
 | Stage | Golden correctness | Held-out correctness | Golden recall@5 | Held-out recall@5 | Leaks (held-out) |
 |---|---|---|---|---|---|

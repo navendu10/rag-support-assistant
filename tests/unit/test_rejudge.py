@@ -72,7 +72,9 @@ def test_rejudge_rescores_every_row_and_records_what_changed(
     items = [SimpleNamespace(id="g001"), SimpleNamespace(id="g002")]
     judge, written = FakeJudge(), {}
     meta = {"stage": "v9", "correctness_prompt": "judge_correctness"}
-    monkeypatch.setattr(runner, "_rescored_full_run", lambda s, c: (Path("x"), items, rows, meta))
+    monkeypatch.setattr(
+        runner, "_rescored_full_run", lambda s, c, h=False: (Path("x"), items, rows, meta)
+    )
     monkeypatch.setattr(runner, "make_judge", lambda s: judge)
     monkeypatch.setattr(runner, "write_outputs", lambda d, m, r: written.update(meta=m, rows=r))
     settings = SimpleNamespace(eval=SimpleNamespace(correctness_prompt="judge_correctness_v2"))
@@ -89,3 +91,62 @@ def test_rejudge_rescores_every_row_and_records_what_changed(
         "judge_correctness -> judge_correctness_v2, 1 verdicts changed (g002)"
         in (written["meta"]["correctness_rejudged"])
     )
+
+
+def test_rejudge_heldout_uses_the_stored_heldout_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--heldout --rejudge`` (Session 16) loads results/heldout/<stage>/ and answers
+    nothing again."""
+    seen = {}
+
+    def stored(stage: object, settings: object, heldout: bool = False) -> tuple:
+        seen["heldout"] = heldout
+        return Path("x"), [SimpleNamespace(id="g101")], [_row("g101", "INCORRECT")], {}
+
+    monkeypatch.setattr(runner, "_rescored_full_run", stored)
+    monkeypatch.setattr(runner, "make_judge", lambda s: FakeJudge())
+    monkeypatch.setattr(runner, "write_outputs", lambda d, m, r: {})
+    monkeypatch.setattr(runner, "answer_items", lambda *a: pytest.fail("answered again"))
+    settings = SimpleNamespace(eval=SimpleNamespace(correctness_prompt="judge_correctness_v2"))
+    runner.rejudge_correctness(object(), settings, lambda _: None, heldout=True)  # type: ignore[arg-type]
+    assert seen == {"heldout": True}
+
+
+def test_rejudge_heldout_needs_a_stored_run(tmp_path: Path) -> None:
+    """With no stored held-out run there is nothing to re-judge (and nothing is run)."""
+    settings = SimpleNamespace(
+        paths=SimpleNamespace(results_dir=tmp_path, resolve=lambda p: Path(p))
+    )
+    with pytest.raises(FileNotFoundError, match="no stored held-out run"):
+        runner._rescored_full_run(SimpleNamespace(name="v99"), settings, heldout=True)  # type: ignore[arg-type]
+
+
+def test_route_eval_heldout_report_reads_the_stored_routes(tmp_path: Path) -> None:
+    """``route_eval.py --heldout`` compares the routes the held-out run took with the
+    labels, with no routing call, and lists every miss with its reason."""
+    import importlib.util
+    import json
+    import sys
+
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("route_eval", root / "scripts" / "route_eval.py")
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    sys.modules["route_eval"] = module
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    labels = tmp_path / "labels.jsonl"
+    run = tmp_path / "results.jsonl"
+    labels.write_text(
+        "\n".join(json.dumps({"id": i, "route": "knowledge"}) for i in ("g101", "g102")) + "\n",
+        encoding="utf-8",
+    )
+    run.write_text(
+        json.dumps({"id": "g101", "route": "knowledge", "route_reason": "rules: docs"})
+        + "\n"
+        + json.dumps({"id": "g102", "route": "agent", "route_reason": "rules: still | mine"})
+        + "\n",
+        encoding="utf-8",
+    )
+    module.HELDOUT_ROUTES, module.HELDOUT_RUN = labels, run
+    settings = SimpleNamespace(paths=SimpleNamespace(resolve=lambda p: Path(p)))
+    text = "\n".join(module.heldout_report(settings))
+    assert "Routed correctly: 1/2" in text
+    assert "| g102 | knowledge | agent | rules: still \| mine |" in text
