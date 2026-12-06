@@ -136,6 +136,19 @@ All numbers come from committed runs in [`results/`](results/); the details are 
 | Red-team attacks blocked | 18/18 | 28/28 | **31/31** |
 | Retrieval leaks to customers | 0/46 | 0/46 | **0/46** |
 
+Mean latency per answer, v12 by route
+([results/v12/cost_latency.md](results/v12/cost_latency.md)):
+
+| v12 route | Mean latency | Model requests |
+|---|---|---|
+| Knowledge, semantic-cache hit (3 answers) | 0.03 s | 0 |
+| Knowledge, fresh answer, without throttle waits (28) | about 4 s | 1.6 |
+| Knowledge, fresh answer, with throttle waits (28) | 11.7 s | 1.6 |
+| Agent (1 golden question) | 14.0 s | 5 |
+
+Groq's free tier limits requests and tokens per minute, so the client waits between
+calls; those waits average 7.7 s of a fresh knowledge answer's 11.7 s.
+
 - **The judge caveat.** Correctness comes from an LLM judge (`judge_correctness_v2`) that
   agrees with 54 hand labels 79.6% of the time and was tuned on them, so read it as
   approximate. All correctness figures in this table are judged with the same prompt.
@@ -148,9 +161,9 @@ All numbers come from committed runs in [`results/`](results/); the details are 
   - See [results/heldout/report.md](results/heldout/report.md).
 - **Router:** 74/75 on its labelled messages (optimistic: the rules were written on them)
   and 24/25 on the held-out questions.
-- **Cost:** a fresh knowledge answer takes about 1.6 model requests and about 4 s without
-  the free tier's throttle waits (11.7 s with them). A cache hit takes 0.03 s and no
-  model call.
+- **Cost:** a fresh knowledge answer uses about 1,600 large-model prompt tokens; the
+  agent's one golden answer used about 5,300. The agent's latency is a single answer,
+  so treat it as indicative.
 
 ## Known limits
 

@@ -86,12 +86,18 @@ small model) and 1 to `agent` (g038):
 - **Router accuracy: 74 of 75 labelled messages,** and the rules decide 73 of them with
   none wrong (`results/v12/routing.md`). This is **optimistic**: the rules were written
   while reading these same messages. A held-out routing set would measure it properly.
-- **Cost and latency** (`results/v12/cost_latency.md`):
-  - A fresh knowledge answer: 11.7 s on Groq's free tier, of which 7.7 s is the free
-    tier's throttle waits, so **about 4 s without them**. It takes about 1.6 model
-    requests and 1,600 large-model prompt tokens.
-  - The one golden question the agent took: 5 requests and about 5,300 prompt tokens.
-  - A semantic-cache hit: 0.03 s, no model call.
+- **Cost and latency** (`results/v12/cost_latency.md`, no new runs):
+
+  | v12 route | Answers | Mean latency | Mean model requests | Large-model prompt tokens |
+  |---|---|---|---|---|
+  | Knowledge, semantic-cache hit | 3 | 0.03 s | 0 | 0 |
+  | Knowledge, fresh, without throttle waits | 28 | about 4 s (11.7 − 7.7) | 1.6 | about 1,600 |
+  | Knowledge, fresh, with throttle waits | 28 | 11.7 s | 1.6 | about 1,600 |
+  | Agent | 1 | 14.0 s | 5 | about 5,300 |
+
+  - **Free-tier throttling:** Groq's free tier limits requests and tokens per minute, so
+    the client waits between calls; the waits average 7.7 s of a fresh answer's 11.7 s.
+  - The agent row is a single golden question, so it is indicative only.
 - **Semantic cache:** threshold 0.97, a 0.02 margin over the closest near-miss.
   - 3 of 20 paraphrases hit, and 0 wrong hits on 20 tuning near-misses and on 10 new
     ones.
