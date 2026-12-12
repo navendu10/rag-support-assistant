@@ -10,10 +10,14 @@ committed run in `results/`. How each metric is measured is in
   rewriter use `openai/gpt-oss-20b`. RAGAS uses `qwen/qwen3.8-27b`.
 - **Judge.** Correctness comes from an LLM judge, so every correctness number here is
   **approximate**.
-  - The calibrated prompt (`judge_correctness_v2`) agrees with the hand labels 79.6% of
-    the time, below the 85% target.
-  - It is lenient: 2 of the 4 real failures in the labels pass.
-  - It was tuned on the same 54 labels it is measured on, so even 79.6% is optimistic.
+  - The calibrated prompt (`judge_correctness_v2`) agrees with the 54 hand labels it was
+    tuned on 79.6% of the time, below the 85% target.
+  - **On 30 fresh held-out answers, labelled blind, it agrees 76.7%** (95% interval 59%
+    to 88%; Cohen's kappa 0.36). That is about the same, so the tuning didn't overfit
+    badly, but it is still below target.
+  - **On fresh answers its mistakes all go one way: it is strict.** It failed 7 of the 27
+    answers labelled correct, and passed none of the 3 labelled wrong. Held-out
+    correctness is therefore more likely understated than overstated (section 3).
   - v0, v7, v9 and v10 were re-judged with it, and v12 (Session 15) was judged with it.
     The held-out runs of v7 and v10 were re-judged with it in Session 16. The other
     stages keep the first prompt and are marked "old judge", so compare their
@@ -183,15 +187,39 @@ majority verdict was compared with the labels.
 
 - **What the first prompt got wrong.** It failed correct answers for leaving out minor
   details, or for adding facts from the agent's tools.
-- **Below target.** 79.6% is short of the 85% agreement target, and v2 is lenient: 2 of
-  the 4 fail labels pass. Kappa stays low, because with only 4 fail labels chance
+- **Below target.** 79.6% is short of the 85% agreement target, and on these labels v2 is
+  lenient: 2 of the 4 fail labels pass. Kappa stays low, because with only 4 fail labels chance
   agreement is already high.
-- **Optimistic.** v2 was written after reading the disagreements on these same 54 labels,
-  so 79.6% is measured on its own tuning data. On unseen answers, expect lower agreement.
-  Treat judge-based correctness as approximate.
+- **Measured on its own tuning data.** v2 was written after reading the disagreements on
+  these same 54 labels. The fresh check below measures it on unseen answers: 76.7%.
 - **Re-judging changed** 3 verdicts on v0, 5 on v7, 6 on v9 and 3 on v10.
 
 The details are in [docs/evaluation.md](../docs/evaluation.md) and `results/calibration/`.
+
+### Validated on fresh answers (after v1.0.0)
+
+30 stored held-out answers (v7, v10, v12), never used for tuning, were labelled by hand
+without seeing the stage or the verdict, then compared with the stored verdicts (no model
+calls; `results/calibration/fresh_validation.md`). The sample was stratified so that 10
+of the 30 were answers the judge had marked wrong.
+
+| Labels | Agreement | Cohen's kappa | Pass labels judged fail | Fail labels judged pass |
+|---|---|---|---|---|
+| 54 tuning labels (majority of 3 runs) | 79.6% | 0.177 | 9/50 | 2/4 |
+| **30 fresh held-out answers** (one stored run) | **76.7%** (59% to 88%) | **0.364** | **7/27** | **0/3** |
+
+- **Agreement holds** within the noise of 30 items, but stays below the 85% target.
+- **Kappa is higher** only because the fresh sample holds more fail labels; it is not a
+  better judge.
+- **Every disagreement is the judge being stricter than the label:**
+  - 4 answers left out a secondary detail of the reference (the 12-month period, a
+    4-hour response time, the late-credit conditions, who pays postage);
+  - 3 were handoffs the labeller accepted as correct, where the judge wants the
+    reference's answer (g109, g114, g115).
+- **What it means for the scores.** 7 of the 10 sampled answers the judge failed were
+  labelled correct, so held-out correctness (v7 18/25, v10 15/25, v12 17/25) is
+  probably **understated**. The sample is too small to correct the numbers, and the
+  stages are compared with the same judge, so the comparison stands.
 
 ## 4. Golden set vs held-out set
 

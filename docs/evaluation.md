@@ -22,6 +22,8 @@ python scripts/evaluate_agent.py --stage v8 [--ids s01,s07]  # agent scenarios (
 python scripts/evaluate_agent.py --stage v9                    # + approval scenarios (Session 11)
 python scripts/retrieval_gate.py                               # CI gate: v7 recall + leaks, no LLM
 python scripts/label_answers.py                                # hand labels for 40 stored answers
+python scripts/label_answers.py --fresh                        # 30 blind labels on held-out answers
+python scripts/validate_judge.py                               # fresh labels vs stored verdicts, no LLM
 python scripts/freeze_heldout.py                               # once, after the owner's 5 questions
 python scripts/compare_stages.py                         # before/after table across stages
 python scripts/compare_stages.py --by-tag                # plus one per-tag table per metric
@@ -660,6 +662,45 @@ stage's `summary.json` records the prompt in `meta.correctness_prompt` and the c
 items in `meta.correctness_rejudged`. Other stages keep v1 verdicts, and
 `results/summary.md` marks them "old judge". Outputs:
 `results/calibration/judge_<prompt>.{jsonl,md}`.
+
+### Validating the judge on fresh answers (after v1.0.0)
+
+The 79.6% above is measured on the labels v2 was tuned on. To measure it on answers it
+has never seen:
+
+1. **Sample.** `python scripts/label_answers.py --fresh` draws 30 of the 75 stored
+   held-out answers (v7, v10, v12) with seed 2026, stratified so that 10 are answers the
+   judge marked wrong (about the share in all 75). v7 and v12 gave word-for-word the same
+   answer on 20 questions, so each distinct answer can be drawn once only. The list is
+   frozen in `data/golden/label_items_fresh.json`.
+2. **Label blind.** The tool shows the question, reference, answer and cited sources as
+   for the first labels, but not the stage, the verdict or the sampling group. Labels go
+   to `data/golden/judge_labels_fresh.jsonl`.
+3. **Compare.** `python scripts/validate_judge.py` refuses to run until all 30 are
+   labelled. It then compares them with the stored `judge_correctness_v2` verdicts (one
+   run each, no model calls) and writes `results/calibration/fresh_validation.md`.
+
+| Labels | Agreement | Cohen's kappa | pass labels judged fail | fail labels judged pass |
+|---|---|---|---|---|
+| 54 tuning labels (majority of 3 runs) | 79.6% | 0.177 | 9 / 50 | 2 / 4 |
+| **30 fresh held-out answers** (stored run) | **76.7%** (95%: 59% to 88%) | **0.364** | **7 / 27** | **0 / 3** |
+
+- **Agreement holds up off the tuning data,** within the wide interval of 30 items. It is
+  still below the 85% target.
+- **The higher kappa reflects the sample, not the judge.** With 3 fails in 30 rather than
+  4 in 54, chance agreement is lower.
+- **The judge is strict on fresh answers.** All 7 disagreements are answers labelled
+  correct that it failed:
+  - 4 omit a secondary detail it treated as key: g123 (the 12-month period), g119 (the
+    4-hour response time), g120 (the late-credit conditions), g122 (who pays postage);
+  - 3 are handoffs the labeller accepted: g109, g114 and g115. The judge fails a handoff
+    whenever the reference has an answer, so this is a rubric difference as much as an
+    error.
+- **The earlier "lenient" finding isn't confirmed:** no fresh fail label was passed. Both
+  label sets have very few fails (4 and 3), so how often the judge passes a wrong answer
+  remains barely measured.
+- **Effect on reported scores.** Held-out correctness is probably understated rather than
+  overstated. The same judge scores every stage, so comparisons between stages stand.
 
 ## Rate limits, retries and caching
 

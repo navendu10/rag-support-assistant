@@ -7,6 +7,25 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Judge validation on fresh answers.** `scripts/label_answers.py --fresh` shows 30
+  stored held-out answers (v7, v10, v12; seed 2026; 10 of them judged wrong; each
+  distinct answer once) without the stage or the verdict. `scripts/validate_judge.py`
+  compares the labels in `data/golden/judge_labels_fresh.jsonl` with the stored
+  `judge_correctness_v2` verdicts, with no model calls, and writes
+  `results/calibration/fresh_validation.md`.
+- `wilson_interval` in `eval/calibration.py`, for the agreement's 95% interval.
+- README results table: mean latency per v12 route, from `results/v12/cost_latency.md`.
+
+### Changed
+
+- **The judge caveat** in the README, `results/summary.md`, `docs/evaluation.md`,
+  `docs/limits.md` and `results/heldout/report.md`. On fresh answers the judge agrees
+  76.7% (95% interval 59% to 88%, kappa 0.36), against 79.6% on its tuning labels.
+  Every disagreement is a correct answer it failed, so held-out correctness is
+  probably understated.
+
 ## [1.0.0] - 2026-12-02 (Sessions 13-16: evaluation, freshness and tracing, routing and cache, API and UI)
 
 The first complete release. The final assistant is stage **v12**: the router, the v11

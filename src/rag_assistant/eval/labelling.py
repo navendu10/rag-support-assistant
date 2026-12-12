@@ -179,3 +179,55 @@ def save_items(path: Path, items: Sequence[ItemRef]) -> None:
 def load_items(path: Path) -> list[ItemRef]:
     """The frozen item list."""
     return [ItemRef(d["stage"], d["item_id"]) for d in json.loads(path.read_text("utf-8"))]
+
+
+# Fresh validation: held-out answers, which were never used to tune the judge.
+FRESH_ITEMS_FILE = Path("data/golden/label_items_fresh.json")
+FRESH_LABELS_FILE = Path("data/golden/judge_labels_fresh.jsonl")
+FRESH_STAGES = ("v7", "v10", "v12")
+FRESH_TOTAL = 30
+FRESH_REJECTED = 10  # about a third: answers the judge marked wrong
+FRESH_SEED = 2026
+
+
+def load_rows(results_dir: Path, stages: Sequence[str]) -> list[tuple[ItemRef, dict]]:
+    """Every stored golden-format row of ``stages`` under ``results_dir``."""
+    return [
+        (ItemRef(stage, row["id"]), row)
+        for stage in stages
+        for line in (results_dir / stage / "results.jsonl").read_text("utf-8").splitlines()
+        if line.strip()
+        for row in [json.loads(line)]
+    ]
+
+
+def fresh_sample(
+    rows: Sequence[tuple[ItemRef, dict]],
+    total: int = FRESH_TOTAL,
+    rejected: int = FRESH_REJECTED,
+    seed: int = FRESH_SEED,
+) -> list[ItemRef]:
+    """A seeded sample of ``total`` stored answers, ``rejected`` of them judged wrong.
+
+    Two stages often gave the same answer word for word (v12 reuses v7's cached
+    generations). Labelling it twice would count one judgement twice, so only one copy,
+    chosen at random, can be drawn. The result is shuffled, so an item's position says
+    nothing about its verdict.
+    """
+    rng = random.Random(seed)
+    pool = sorted(rows, key=lambda pair: pair[0])
+    rng.shuffle(pool)
+    seen: set[tuple[str, str]] = set()
+    wrong: list[ItemRef] = []
+    right: list[ItemRef] = []
+    for ref, row in pool:
+        key = (ref.item_id, row["answer"])
+        if key in seen:
+            continue
+        seen.add(key)
+        (right if row["correctness"]["verdict"] == "CORRECT" else wrong).append(ref)
+    if len(wrong) < rejected or len(right) < total - rejected:
+        raise ValueError("not enough distinct stored answers for the sample")
+    chosen = wrong[:rejected] + right[: total - rejected]
+    rng.shuffle(chosen)
+    return chosen

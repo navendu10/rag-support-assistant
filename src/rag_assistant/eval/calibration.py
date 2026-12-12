@@ -13,6 +13,7 @@ These pure functions turn the verdicts into:
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -43,6 +44,17 @@ def cohen_kappa(truth: Sequence[str], predicted: Sequence[str]) -> float | None:
     if expected == 1.0:
         return None  # both raters gave one label only: kappa is undefined
     return round((observed - expected) / (1.0 - expected), 3)
+
+
+def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """The 95% Wilson confidence interval for a proportion (honest for small ``n``)."""
+    if n <= 0:
+        raise ValueError("an interval needs at least one item")
+    p = successes / n
+    centre = p + z * z / (2 * n)
+    margin = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    scale = 1 + z * z / n
+    return (centre - margin) / scale, (centre + margin) / scale
 
 
 @dataclass(frozen=True)
