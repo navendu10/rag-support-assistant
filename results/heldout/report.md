@@ -49,8 +49,10 @@ Running the set again is refused, because `results/heldout/<stage>/` already exi
   - The golden set was used for tuning, and the held-out set is small: one answer is 4
     points.
   - Read the held-out row as the honest one, with wide error bars.
-- **Correctness is approximate.** The judge agrees with hand labels 79.6% of the time
-  (`docs/evaluation.md`).
+- **Correctness is approximate.** The judge agrees with its 54 tuning labels 79.6% of
+  the time. On 30 of these held-out answers, labelled blind after v1.0.0, it agrees
+  76.7%, and every disagreement is a correct answer it failed, so these held-out
+  scores are probably understated (`results/calibration/fresh_validation.md`).
 
 ## Router accuracy on held-out questions
 

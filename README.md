@@ -149,9 +149,13 @@ Mean latency per answer, v12 by route
 Groq's free tier limits requests and tokens per minute, so the client waits between
 calls; those waits average 7.7 s of a fresh knowledge answer's 11.7 s.
 
-- **The judge caveat.** Correctness comes from an LLM judge (`judge_correctness_v2`) that
-  agrees with 54 hand labels 79.6% of the time and was tuned on them, so read it as
-  approximate. All correctness figures in this table are judged with the same prompt.
+- **The judge caveat.** Correctness comes from an LLM judge (`judge_correctness_v2`), so
+  read it as approximate. All correctness figures in this table use the same prompt.
+  - It agrees with the 54 hand labels it was tuned on 79.6% of the time.
+  - On 30 fresh held-out answers, labelled blind, it agrees 76.7% (kappa 0.36).
+  - It errs on the strict side: it failed 7 answers labelled correct and passed none
+    labelled wrong, so held-out correctness is probably understated
+    ([results/calibration/fresh_validation.md](results/calibration/fresh_validation.md)).
 - **The golden set was used for tuning; the held-out set never was.** Each stage ran the
   held-out set exactly once, and nothing was changed because of it.
 - **On unseen questions, routing recovers the agent's lost retrieval.**
@@ -168,7 +172,8 @@ calls; those waits average 7.7 s of a fresh knowledge answer's 11.7 s.
 ## Known limits
 
 They are all listed in [docs/limits.md](docs/limits.md). The main ones:
-- **Correctness is approximate.** It's an LLM judge at 79.6% agreement.
+- **Correctness is approximate.** It's an LLM judge at 76.7% agreement on fresh
+  answers (79.6% on its tuning labels), below the 85% target.
 - **Small, generated test sets.**
 - **Two scenarios fail:** s19 (a listing's planted promise causes a handoff) and s25
   (the search-first route offers a draft instead of drafting it).

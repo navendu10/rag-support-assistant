@@ -37,6 +37,7 @@ data/redteam/              prompt-injection attacks for scripts/redteam.py (comm
 data/golden/agent_scenarios.jsonl  agent conversations for scripts/evaluate_agent.py
 data/golden/heldout.jsonl  held-out questions (frozen by heldout.lock; one run per stage, never tuned)
 data/golden/judge_labels.jsonl  hand labels from scripts/label_answers.py
+data/golden/judge_labels_fresh.jsonl  blind labels on 30 held-out answers (label_items_fresh.json)
 data/golden/routes.jsonl   the correct route for the 50 golden questions and 25 scenarios
 data/golden/cache_cases.jsonl  40 pairs: paraphrases that should hit, near-misses that must miss
 data/golden/cache_cases_check.jsonl  10 near-misses written after the threshold was fixed (check only)
@@ -187,6 +188,8 @@ python -m rag_assistant.api                     # the API alone
 python scripts/evaluate.py --stage v7 --heldout --rejudge   # re-judge stored held-out answers (no new answers)
 python scripts/route_eval.py --heldout          # router accuracy from v12's held-out run (no calls)
 python scripts/label_answers.py [--list]            # hand labels for 40 stored answers, no LLM
+python scripts/label_answers.py --fresh             # 30 blind labels on stored held-out answers
+python scripts/validate_judge.py                    # fresh labels vs stored verdicts -> results/calibration/
 python scripts/freeze_heldout.py                    # once: lock data/golden/heldout.jsonl by hash
 python scripts/evaluate.py --stage v9 --heldout     # the held-out set: once per stage, never for tuning
 python scripts/show_chunks.py --stage v1 --doc returns-uk-2026-print [--grep text]

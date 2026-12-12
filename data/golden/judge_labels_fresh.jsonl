@@ -1,0 +1,30 @@
+{"stage":"v12","item_id":"g123","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g119","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g109","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g121","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g109","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g117","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g114","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g113","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g113","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g109","kind":"golden","label":"fail","note":"missed to check latest policy","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g103","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g118","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g112","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g102","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g118","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g115","kind":"golden","label":"fail","note":"did not cite seller's warranty details","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g110","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g103","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g115","kind":"golden","label":"pass","note":"can mention seller's warranty policy","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g101","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g102","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g112","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g105","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g104","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g125","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g122","kind":"golden","label":"fail","note":"returned window details are available but was not mentioned in response","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g122","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v10","item_id":"g124","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v12","item_id":"g120","kind":"golden","label":"pass","note":"","labelled":"2026-12-12"}
+{"stage":"v7","item_id":"g108","kind":"golden","label":"pass","note":"did not check user's region, provided generic reponse not region based","labelled":"2026-12-12"}

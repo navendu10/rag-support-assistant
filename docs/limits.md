@@ -8,11 +8,16 @@ in the README and [results/summary.md](../results/summary.md) come with these ca
 
 - **Correctness is approximate.** Every correctness number comes from an LLM judge
   (`judge_correctness_v2`, Groq `gpt-oss-20b`).
-  - It agrees with 54 hand labels 79.6% of the time, below the 85% target. Cohen's kappa
-    is 0.18.
-  - It is lenient: 2 of the 4 failing labels pass.
-  - It was tuned on those same 54 labels, so on new answers its agreement is probably
-    lower. See [evaluation.md](evaluation.md) and `results/calibration/`.
+  - It agrees with the 54 hand labels it was tuned on 79.6% of the time (kappa 0.18),
+    and passed 2 of their 4 failing answers.
+  - On 30 fresh held-out answers, labelled blind, it agrees 76.7% (95% interval 59% to
+    88%; kappa 0.36). Both are below the 85% target.
+  - On the fresh answers it is strict, not lenient: it failed 7 of 27 answers labelled
+    correct (4 omitted a secondary detail, 3 were acceptable handoffs) and passed none
+    of the 3 labelled wrong. Held-out correctness is probably understated.
+  - Only 3 fresh labels are fails, so how often it passes a wrong answer is barely
+    measured. See [evaluation.md](evaluation.md) and
+    `results/calibration/fresh_validation.md`.
 - **The golden set was used for tuning.** Rerank fusion, alpha, the router rules and the
   cache threshold were all chosen on labelled data. Its numbers are optimistic. The
   25-question held-out set is the honest check, and each stage ran it once.
