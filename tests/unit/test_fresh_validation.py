@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -51,6 +51,9 @@ def test_labelling_never_shows_the_verdict_or_the_stage(
     module = _script("label_answers")
     monkeypatch.setattr(module, "FRESH_ITEMS_FILE", tmp_path / "items.json")
     monkeypatch.setattr(module, "FRESH_LABELS_FILE", tmp_path / "labels.jsonl")
+    paths = SimpleNamespace(resolve=lambda p: p, generated_dir=tmp_path)
+    monkeypatch.setattr(module, "get_settings", lambda: SimpleNamespace(paths=paths))  # no .env
+    monkeypatch.setattr(module, "load_stage", lambda name: name)
     monkeypatch.setattr(module, "chunk_lookup", lambda *_: {})
     monkeypatch.setattr(module, "stored_context", lambda *_: [])
     answers = iter(["f", "wrong window"] + ["p", ""] * 29)
