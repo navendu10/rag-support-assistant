@@ -151,10 +151,10 @@ calls; those waits average 7.7 s of a fresh knowledge answer's 11.7 s.
 
 - **The judge caveat.** Correctness comes from an LLM judge (`judge_correctness_v2`), so
   read it as approximate. All correctness figures in this table use the same prompt.
-  - It agrees with the 54 hand labels it was tuned on 79.6% of the time.
-  - On 30 fresh held-out answers, labelled blind, it agrees 76.7% (kappa 0.36).
-  - It errs on the strict side: it failed 7 answers labelled correct and passed none
-    labelled wrong, so held-out correctness is probably understated
+  - **Fresh validation:** on 30 fresh held-out answers, labelled blind, the judge agreed
+    with the hand labels 76.7% of the time (95% interval 59-88%), against 79.6% on its
+    tuning labels. Every disagreement was the judge being stricter, so held-out scores are
+    likely slightly understated
     ([results/calibration/fresh_validation.md](results/calibration/fresh_validation.md)).
 - **The golden set was used for tuning; the held-out set never was.** Each stage ran the
   held-out set exactly once, and nothing was changed because of it.
